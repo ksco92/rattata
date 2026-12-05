@@ -65,7 +65,7 @@ def _init_git_repo(root: Path, files: dict[str, str]) -> None:
         ["git", "config", "user.name", "Tester"],
         ["git", "config", "user.email", "tester@example.com"],
         ["git", "add", "."],
-        ["git", "commit", "-m", "initial"],
+        ["git", "commit", "--no-gpg-sign", "-m", "initial"],
     ):
         subprocess.run(command, cwd=root, check=True, capture_output=True, text=True)
 

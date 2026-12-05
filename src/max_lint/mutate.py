@@ -77,7 +77,7 @@ def _mutable_python_files(config: Config) -> dict[tuple[int, int], str]:
     test_roots = [Path(os.path.abspath(path)) for path in config.test_paths]
     files: dict[tuple[int, int], str] = {}
 
-    for path in found:
+    for path in sorted(found):
         with contextlib.suppress(OSError):
             status = os.stat(path)
             resolved = Path(os.path.abspath(path))
