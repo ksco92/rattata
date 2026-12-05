@@ -1,5 +1,6 @@
 """Load the ``[tool.max-lint]`` table that declares what a project owns."""
 
+import math
 import re
 import tomllib
 from dataclasses import dataclass
@@ -8,7 +9,8 @@ from pathlib import Path
 from black.files import infer_target_version
 
 LIST_KEYS = ("paths", "test-paths", "exclude", "coverage-source", "coverage-omit")
-KNOWN_KEYS = (*LIST_KEYS, "per-file-ignores")
+KNOWN_KEYS = (*LIST_KEYS, "per-file-ignores", "mutate-fail-under")
+DEFAULT_MUTATE_FAIL_UNDER = 100.0
 FLAKE8_CODE = re.compile(r"[A-Z]+[0-9]*")
 LOCKED_MYPY_KEYS = (
     "disallow_untyped_defs",
@@ -47,6 +49,22 @@ class Config:
     coverage_omit: list[str]
     per_file_ignores: dict[str, list[str]]
     black_target_versions: list[str]
+    mutate_fail_under: float = DEFAULT_MUTATE_FAIL_UNDER
+
+
+def validate_fail_under(value: object, source: str) -> float:
+    """
+    Validate a mutation score floor in ``[0, 100]``.
+
+    :param value: candidate floor from configuration or CLI.
+    :param source: setting name or option shown in error messages.
+    :return: validated floor as a float.
+    :raises ConfigError: when ``value`` is not a finite number in ``[0, 100]``.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not (0 <= value <= 100):
+        raise ConfigError(f"{source} must be a finite number between 0 and 100, for example 95.")
+
+    return float(value)
 
 
 def _is_str_list(value: object) -> bool:
@@ -157,6 +175,11 @@ def load_config(pyproject: Path) -> Config:
     if not isinstance(_table(document, "project").get("requires-python", ""), str):
         raise ConfigError("'requires-python' in [project] must be a string, for example \">=3.13\".")
 
+    mutate_fail_under = validate_fail_under(
+        table.get("mutate-fail-under", DEFAULT_MUTATE_FAIL_UNDER),
+        "'mutate-fail-under' in [tool.max-lint]",
+    )
+
     _reject_locked_mypy_keys(document)
 
     return Config(
@@ -167,4 +190,5 @@ def load_config(pyproject: Path) -> Config:
         coverage_omit=table.get("coverage-omit", []),
         per_file_ignores=per_file_ignores,
         black_target_versions=[version.name.lower() for version in infer_target_version(document) or []],
+        mutate_fail_under=mutate_fail_under,
     )
