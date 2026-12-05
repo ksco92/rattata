@@ -186,10 +186,10 @@ All done! ✨ 🍰 ✨
 Success: no issues found in 3 source files
 ```
 
-`max-lint mutate` runs mutation testing over `paths` against `test-paths`. Commit the example project, add `is_low` to `src/inventory/stock.py`, and test only a value below `minimum` in `tests/test_stock.py`:
+`max-lint mutate` runs mutation testing over `paths` against `test-paths`. Commit the passing project above, append `is_low` to `src/inventory/stock.py`, update `tests/test_stock.py` to `from inventory.stock import is_low, restock`, and append `test_is_low_below_minimum`:
 
 ```python
-# src/inventory/stock.py (appended)
+# src/inventory/stock.py (append)
 def is_low(count: int, minimum: int) -> bool:
     """
     Return whether ``count`` is below ``minimum``.
@@ -200,46 +200,19 @@ def is_low(count: int, minimum: int) -> bool:
     """
     return count < minimum
 
-
-# tests/test_stock.py (appended)
+# tests/test_stock.py (append)
 def test_is_low_below_minimum() -> None:
     """Counts below the minimum trigger an alert."""
     assert is_low(2, 5) is True
 ```
 
-`max-lint mutate --diff HEAD` mutates only the changed file and catches the untested boundary (`< to <=`):
-
 ```console
 $ uv run max-lint mutate --diff HEAD
-============================= test session starts ==============================
-platform <platform> -- Python <python>, pytest-<version>, pluggy-<version>
-rootdir: <project>
-configfile: pyproject.toml
-plugins: platformdirs-<version>, gremlins-<version>, cov-<version>, socket-<version>
-collected 2 items
-
-tests/test_stock.py ..                                                   [100%]
-pytest-gremlins: Starting parallel execution with auto workers
-pytest-gremlins: Progress 5/5
-
-JSON report written to: <project>/coverage/gremlins/gremlins.json
-======================= pytest-gremlins mutation report ========================
-
-Zapped: 4 gremlins (80%)
-Survived: 1 gremlins (20%)
-
-Cache: 0 hits, 5 misses (0% hit rate)
-
-Top surviving gremlins:
   <project>/src/inventory/stock.py:24 < to <=              (comparison)
-
-Run with --gremlin-report=html for detailed report.
-=======================================  =======================================
-============================== 2 passed in <seconds>s ===============================
 max-lint: mutation score 80.00% is below 100.00% (4 zapped, 1 survived, 0 pardoned out of 5).
 ```
 
-Adding `assert is_low(5, 5) is False` kills the surviving mutant and `max-lint mutate --diff HEAD` exits 0 (`Zapped: 5 gremlins (100%)`, `Survived: 0 gremlins (0%)`).
+Adding `assert is_low(5, 5) is False` kills the survivor and `max-lint mutate --diff HEAD` exits 0 (`5/5` zapped).
 
 ## Adopting in an existing project
 
@@ -255,11 +228,11 @@ The `[tool.max-lint]` table takes these keys and no others:
 
 | Key | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `paths` | list of strings | yes | Source paths to format, lint and type-check; a file named `-` in the project root, listed here or in `test-paths`, stops `max-lint lint` and a bare `max-lint` with exit status 2, because black and flake8 read `-` as standard input. |
-| `test-paths` | list of strings | no | Test paths: formatted, linted and type-checked like `paths`, and run by pytest, so the test step needs at least one; the `MXL` rules treat exactly the files under them as test files. |
+| `paths` | list of strings | yes | Source paths to format, lint, type-check and mutate (default targets for `max-lint mutate`, and the scope intersected by `--diff`); a file named `-` in the project root, listed here or in `test-paths`, stops `max-lint lint` and a bare `max-lint` with exit status 2, because black and flake8 read `-` as standard input. |
+| `test-paths` | list of strings | no | Test paths: formatted, linted and type-checked like `paths`, and run by `max-lint test` and `max-lint mutate` (unless overridden by `--tests`), so both need at least one; the `MXL` rules treat exactly the files under them as test files. |
 | `coverage-source` | list of strings | no | Packages or directories to measure, as pytest-cov's `--cov` takes them; the test step needs at least one. |
 | `coverage-omit` | list of strings | no | Glob patterns of files to leave out of the measurement; one not starting with `*` is relative to `pyproject.toml`. |
-| `exclude` | list of strings | no | Extra flake8-style exclude patterns such as `"src/inventory/generated"`, removed from every lint step alike. |
+| `exclude` | list of strings | no | Extra flake8-style exclude patterns such as `"src/inventory/generated"`, removed from every lint step and `max-lint mutate` alike. |
 | `per-file-ignores` | table of glob to list of strings | no | Flake8 codes to ignore per file, such as `{ "src/inventory/legacy.py" = ["D103"] }`; a glob matches a file's path relative to `pyproject.toml`, and `*` also matches `/`, so `{ "*" = ["D103"] }` ignores `D103` in every file. |
 | `mutate-fail-under` | number | no | Minimum mutation score percentage required by `max-lint mutate`, from `0` to `100`; defaults to `100`. |
 
@@ -277,9 +250,9 @@ The tools are add-trailing-comma, black, isort, flake8, mypy, pytest, pytest-cov
 - Coverage is branch coverage with a floor of 95% compared to two decimals, the missing lines shown, and `pragma: no cover`, `if __name__ == .__main__.:` and `^\s*if (typing\.)?TYPE_CHECKING:` as the excluded lines.
 - pytest runs with `--import-mode=importlib`, and the current directory is importable, so a project that is not an installed package can import its own modules in its tests.
 - Tests run with pytest-socket's `--disable-socket --allow-unix-socket`: during a test, creating a socket of any family but `AF_UNIX` through the `socket.socket` attribute in the pytest process raises `SocketBlockedError`; a socket made any other way (a `socket` class imported by name, a child process, code that runs at import) is not blocked. `@pytest.mark.enable_socket` lifts the block for one test; `addopts = "--allow-hosts=127.0.0.1"` in `[tool.pytest.ini_options]` lifts it for every test and only makes `connect()` to another host fail.
-- `max-lint mutate` runs pytest-gremlins in parallel with incremental caching enabled by default (writing `.gremlins_cache/` unless `--no-cache` is passed) and console and JSON reports (writing `coverage/gremlins/gremlins.json`), passing `--basetemp`, `--import-mode=importlib`, and `--disable-socket --allow-unix-socket`. Inline `# gremlin: pardon[<reason>] <justification>` pragmas suppress intentional equivalents and are excluded from the score denominator.
+- `max-lint mutate` runs pytest-gremlins in parallel with `--gremlin-cache` (writing `.gremlins_cache/`, omitted when `--no-cache` is passed) and console and JSON reports (writing `coverage/gremlins/gremlins.json`), passing `--rootdir`, `--basetemp`, `--import-mode=importlib`, and `--disable-socket --allow-unix-socket`. Inline `# gremlin: pardon[<reason>] <justification>` pragmas suppress intentional equivalents and are excluded from the score denominator.
 
-Settings for these tools in the project (`[tool.black]`, `[tool.isort]`, `.flake8`, `setup.cfg`, `tox.ini`, `.isort.cfg`, `[tool.coverage.*]`, `.coveragerc` and `.coveragerc.toml`) have no effect. In `[tool.pytest-gremlins]`, `max-lint mutate` overrides `paths`, `exclude`, and `report` with its CLI flags (and enables `cache` unless `--no-cache` is passed, and always enables parallel execution); other keys in that table such as `workers`, `operators`, timeouts, and pardon limits still apply.
+Settings for these tools in the project (`[tool.black]`, `[tool.isort]`, `.flake8`, `setup.cfg`, `tox.ini`, `.isort.cfg`, `[tool.coverage.*]`, `.coveragerc` and `.coveragerc.toml`) have no effect. In `[tool.pytest-gremlins]`, `max-lint mutate` overrides `paths`, `exclude`, `report`, and parallel execution with its CLI flags, and enables `cache` via `--gremlin-cache` unless `--no-cache` omits that flag (so `[tool.pytest-gremlins]` `cache = true` still applies under `--no-cache`); other keys such as `workers`, `operators`, timeouts, and pardon limits still apply.
 
 ## Project mypy and pytest settings
 
@@ -324,8 +297,8 @@ Exit status 2 and a one-line message on stderr mean a configuration error in `py
 - A function declared with type parameters, such as `def first[T](items: list[T]) -> T:`, gets `D103` from flake8-docstrings even when it has a docstring; a method gets `D102`, and `async def` is affected alike. pydocstyle does not skip the type-parameter list, so the finding usually appears when a colon comes before the one that ends the signature, most often in a parameter annotation; `def make[T]() -> list[T]:` is not affected. Put `# noqa: D103` (`# noqa: D102` on a method) on the `def` line; with parameters and return documented and annotated, nothing else is reported on the function.
 - A function that raises a stored exception gets `DOC503` from pydoclint even when its docstring names the real type in `:raises:`, as with `raise self.failing[key]` or `raise error` for a parameter or local bound to an exception; `raise ValueError("x")` is not reported. Put `# noqa: DOC503` on the `def` line flake8 reports and name the real type in the docstring; other pydoclint findings on the function stay reported.
 - `max-lint --check test` and `max-lint --check mutate` accept `--check` without effect: the command runs and no formatting is checked.
-- `max-lint mutate` uses `pytest-gremlins`, which instruments modules in-process, so tests that spawn child Python subprocesses do not observe mutations in those subprocesses.
-- `max-lint mutate` writes `coverage/gremlins/gremlins.json` and, unless `--no-cache` is passed, `.gremlins_cache/` in the project directory (while `test` writes `.coverage` and `.pytest_cache/`). On a project whose code or tests import `coverage`, leaving a top-level `coverage/` directory behind causes `isort` in `max-lint lint` to classify `coverage` as first-party; add `.gremlins_cache/` and `coverage/` to `.gitignore` and remove `coverage/` before linting if your project imports `coverage`.
+- `max-lint mutate` propagates mutations to child Python subprocesses via a `PYTHONPATH` `sitecustomize.py` hook, so subprocesses invoked with `-E`, `-I`, `-S`, `PYTHONSAFEPATH=1`, stripped `PYTHONPATH` or `PYTEST_GREMLINS_*` environment variables, or a different Python implementation or minor version run unmutated.
+- `max-lint mutate` writes `coverage/gremlins/gremlins.json` (and `.gremlins_cache/` unless `--no-cache` omits `--gremlin-cache` without `[tool.pytest-gremlins]` `cache = true`), so on a project that imports `coverage` you should add both directories to `.gitignore` and remove `coverage/` before running `max-lint lint` so `isort` does not classify `coverage` as first-party.
 
 ## Contributing
 
