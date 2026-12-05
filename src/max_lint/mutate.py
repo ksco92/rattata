@@ -126,7 +126,7 @@ def _diff_targets(config: Config, diff: str) -> list[str]:
         raise ConfigError(f"'--diff' value {diff!r} must be a non-empty git ref that does not start with '-'.")
 
     repo_root = Path(_run_git(["rev-parse", "--show-toplevel"], diff).rstrip("\r\n"))
-    diff_output = _run_git(["diff", "-z", "--name-only", "--diff-filter=ACMR", diff, "--"], diff)
+    diff_output = _run_git(["diff", "--no-relative", "-z", "--name-only", "--diff-filter=ACMR", diff, "--"], diff)
     mutable = _mutable_python_files(config)
     matched: dict[tuple[int, int], str] = {}
 

@@ -363,91 +363,93 @@ def test_mutate_zero_gremlins_exits_zero(
     assert run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate")[0] == 0
 
 
-def test_mutate_diff_mutates_only_changed_mutable_files(
+@pytest.mark.parametrize(
+    ("subdir", "initial_files", "git_config", "updated_files", "expected_target"),
+    [
+        (
+            ".",
+            {**BASE_FILES, "src/pkg/untouched.py": AND_MODULE},
+            {},
+            {
+                "src/pkg/__init__.py": AND_MODULE.replace("both", "both_updated"),
+                "tests/test_pkg.py": FULL_AND_TEST.replace("both", "both_updated"),
+            },
+            "src/pkg/__init__.py",
+        ),
+        (
+            "subpkg",
+            {**{f"subpkg/{name}": content for name, content in BASE_FILES.items()}, "subpkg/src/pkg/untouched.py": AND_MODULE},
+            {},
+            {
+                "src/pkg/__init__.py": AND_MODULE.replace("both", "both_updated"),
+                "tests/test_pkg.py": FULL_AND_TEST.replace("both", "both_updated"),
+            },
+            "src/pkg/__init__.py",
+        ),
+        (
+            "subpkg",
+            {**{f"subpkg/{name}": content for name, content in BASE_FILES.items()}, "subpkg/src/pkg/untouched.py": AND_MODULE},
+            {"diff.relative": "true"},
+            {
+                "src/pkg/__init__.py": AND_MODULE.replace("both", "both_updated"),
+                "tests/test_pkg.py": FULL_AND_TEST.replace("both", "both_updated"),
+            },
+            "src/pkg/__init__.py",
+        ),
+        (
+            ".",
+            {
+                "pyproject.toml": BASE_PYPROJECT,
+                "src/pkg/__init__.py": '"""Package."""\n',
+                "src/pkg/café.py": AND_MODULE,
+                "tests/test_pkg.py": FULL_AND_TEST.replace("from pkg import both", "from pkg.café import both"),
+            },
+            {},
+            {
+                "src/pkg/café.py": AND_MODULE.replace("both", "both_updated"),
+                "tests/test_pkg.py": FULL_AND_TEST.replace("from pkg import both", "from pkg.café import both_updated").replace(
+                    "both(",
+                    "both_updated(",
+                ),
+            },
+            "src/pkg/café.py",
+        ),
+    ],
+    ids=["repo-root", "monorepo-subdir", "monorepo-diff-relative", "non-ascii-filename"],
+)
+def test_mutate_diff_resolves_changed_mutable_files(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
+    subdir: str,
+    initial_files: dict[str, str],
+    git_config: dict[str, str],
+    updated_files: dict[str, str],
+    expected_target: str,
 ) -> None:
     """
-    ``--diff HEAD`` mutates changed files under ``paths`` and ignores unchanged untested siblings.
+    ``--diff HEAD`` resolves changed files under ``paths`` from git root across subdirectories, ``diff.relative``, and non-ASCII names.
 
-    :param tmp_path: Project directory with a real git repository.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
+    :param tmp_path: Git repository root directory.
+    :param monkeypatch: Changes working directory to the project directory.
     :param capfd: Captures tool output.
+    :param subdir: Subdirectory relative to ``tmp_path`` holding ``pyproject.toml``.
+    :param initial_files: Initial committed repository files.
+    :param git_config: Git configuration entries applied before running ``max-lint``.
+    :param updated_files: Modified files written under the project directory before running ``--diff HEAD``.
+    :param expected_target: Single file path relative to the project directory expected in ``gremlins.json``.
     """
-    _init_git_repo(tmp_path, {**BASE_FILES, "src/pkg/untouched.py": AND_MODULE})
-    (tmp_path / "src/pkg/__init__.py").write_text(AND_MODULE.replace("both", "both_updated"))
-    (tmp_path / "tests/test_pkg.py").write_text(FULL_AND_TEST.replace("both", "both_updated"))
-    monkeypatch.chdir(tmp_path)
+    _init_git_repo(tmp_path, initial_files)
 
-    exit_code = main(["mutate", "--diff", "HEAD"])
-    capfd.readouterr()
-    report = json.loads((tmp_path / REPORT_PATH).read_text(encoding="utf-8"))
+    for key, value in git_config.items():
+        subprocess.run(["git", "config", key, value], cwd=tmp_path, check=True, capture_output=True, text=True)
+
+    project = tmp_path / subdir
+    exit_code, _ = run_max_lint(project, updated_files, monkeypatch, capfd, "mutate", "--diff", "HEAD")
+    report = json.loads((project / REPORT_PATH).read_text(encoding="utf-8"))
 
     assert exit_code == 0
-    assert list(report["files"]) == [str((tmp_path / "src/pkg/__init__.py").resolve())]
-
-
-def test_mutate_diff_in_monorepo_subdirectory_resolves_from_git_root(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capfd: pytest.CaptureFixture[str],
-) -> None:
-    """
-    ``--diff HEAD`` resolves git paths relative to the repository root when ``pyproject.toml`` sits in a subdirectory.
-
-    :param tmp_path: Git repository root holding ``subpkg/``.
-    :param monkeypatch: Changes working directory to ``subpkg``.
-    :param capfd: Captures tool output.
-    """
-    subpkg_files = {f"subpkg/{name}": content for name, content in BASE_FILES.items()}
-    _init_git_repo(tmp_path, {**subpkg_files, "subpkg/src/pkg/untouched.py": AND_MODULE})
-    subpkg = tmp_path / "subpkg"
-    (subpkg / "src/pkg/__init__.py").write_text(AND_MODULE.replace("both", "both_updated"))
-    (subpkg / "tests/test_pkg.py").write_text(FULL_AND_TEST.replace("both", "both_updated"))
-    monkeypatch.chdir(subpkg)
-
-    exit_code = main(["mutate", "--diff", "HEAD"])
-    capfd.readouterr()
-    report = json.loads((subpkg / REPORT_PATH).read_text(encoding="utf-8"))
-
-    assert exit_code == 0
-    assert list(report["files"]) == [str((subpkg / "src/pkg/__init__.py").resolve())]
-
-
-def test_mutate_diff_handles_non_ascii_filename(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capfd: pytest.CaptureFixture[str],
-) -> None:
-    """
-    ``--diff HEAD`` resolves non-ASCII filenames without octal-escaping failures via ``git diff -z``.
-
-    :param tmp_path: Project directory with a real git repository.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
-    _init_git_repo(
-        tmp_path,
-        {
-            "pyproject.toml": BASE_PYPROJECT,
-            "src/pkg/__init__.py": '"""Package."""\n',
-            "src/pkg/café.py": AND_MODULE,
-            "tests/test_pkg.py": FULL_AND_TEST.replace("from pkg import both", "from pkg.café import both"),
-        },
-    )
-    (tmp_path / "src/pkg/café.py").write_text(AND_MODULE.replace("both", "both_updated"))
-    (tmp_path / "tests/test_pkg.py").write_text(
-        FULL_AND_TEST.replace("from pkg import both", "from pkg.café import both_updated").replace("both(", "both_updated("),
-    )
-    monkeypatch.chdir(tmp_path)
-
-    exit_code = main(["mutate", "--diff", "HEAD"])
-    capfd.readouterr()
-    report = json.loads((tmp_path / REPORT_PATH).read_text(encoding="utf-8"))
-
-    assert exit_code == 0
-    assert list(report["files"]) == [str((tmp_path / "src/pkg/café.py").resolve())]
+    assert list(report["files"]) == [str((project / expected_target).resolve())]
 
 
 def test_mutate_diff_with_no_changed_mutable_python_files_exits_zero_without_pytest(
