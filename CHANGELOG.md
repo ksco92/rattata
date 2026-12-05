@@ -2,6 +2,12 @@
 
 What each release of max-lint changes in a project that uses it. The bundled style and the tool versions are part of the package, so a release can add findings or rewrite files; read every section between the version a project has and the one it moves to.
 
+## 0.14.0 (2026-12-05)
+
+- Added the `max-lint mutate` command powered by `pytest-gremlins==1.15.1` (`max-lint mutate [paths...] [--diff <ref>] [--tests <path>...] [--fail-under <score>] [--no-cache]`). Bare `max-lint` and `max-lint test` are unchanged and do not run mutation testing.
+- Added the optional `mutate-fail-under` key to `[tool.max-lint]` (defaults to `100.0`).
+- `max-lint test` sample plugin output now includes `gremlins-<version>` because `pytest-gremlins` is installed as a dependency of `max-lint`.
+
 ## 0.13.0 (2026-11-27)
 
 - For `MXL009` to `MXL012`, a test file is now a file listed in `test-paths` or under a directory listed there, whatever its name. A file named `test_*.py`, `*_test.py` or `conftest.py`, or under a directory named `tests` or `test`, that is outside `test-paths` now gets `MXL009` and loses `MXL010` to `MXL012`; a file under `test-paths` with any other name now gets `MXL010` to `MXL012` and no longer gets `MXL009`. flake8 run directly, without max-lint, treats no file as a test file.
