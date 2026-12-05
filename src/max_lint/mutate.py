@@ -42,6 +42,25 @@ def _gremlin_exclude_pattern(pattern: str) -> str:
     return cleaned if cleaned.endswith("/**") else f"{cleaned}/**"
 
 
+def _test_path_excludes(test_paths: list[str]) -> list[str]:
+    """
+    Build root-anchored gremlin exclude globs for configured test paths inside the project directory.
+
+    :param test_paths: configured ``test-paths`` entries.
+    :return: exclude globs anchored at the current working directory.
+    """
+    cwd = Path.cwd()
+    excludes: list[str] = []
+
+    for path in test_paths:
+        candidate = Path(os.path.abspath(path))
+
+        if candidate.is_relative_to(cwd):
+            excludes.append(f"{candidate.relative_to(cwd).as_posix()}/**")
+
+    return excludes
+
+
 def _mutable_python_files(config: Config) -> dict[tuple[int, int], str]:
     """
     Collect mutable Python files under ``config.paths``, excluding configured and bundled excludes and test paths.
@@ -73,25 +92,17 @@ def _mutable_python_files(config: Config) -> dict[tuple[int, int], str]:
     return files
 
 
-def _diff_targets(config: Config, diff: str) -> list[str]:
+def _run_git(args: list[str], diff: str) -> str:
     """
-    Resolve mutable Python files under ``config.paths`` changed against ``diff``.
+    Run a git subcommand and return stdout, raising ``ConfigError`` on failure.
 
-    :param config: project settings.
-    :param diff: git revision or diff target passed to ``--diff``.
-    :return: sorted changed file paths, or an empty list when none match.
-    :raises ConfigError: when ``diff`` is invalid, ``git diff`` fails, or a matched path contains ``,``.
+    :param args: git arguments after ``git``.
+    :param diff: git ref named in error messages.
+    :return: stdout text from git.
+    :raises ConfigError: when git cannot run or exits non-zero.
     """
-    if not diff or diff.startswith("-"):
-        raise ConfigError(f"'--diff' value {diff!r} must be a non-empty git ref that does not start with '-'.")
-
     try:
-        result = subprocess.run(
-            ["git", "diff", "--name-only", "--diff-filter=ACMR", diff, "--"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        result = subprocess.run(["git", *args], capture_output=True, text=True, check=False)
     except OSError as error:
         raise ConfigError(f"git diff against {diff!r} could not run: {error}.") from None
 
@@ -99,24 +110,38 @@ def _diff_targets(config: Config, diff: str) -> list[str]:
         detail = " ".join(result.stderr.split()).rstrip(".") or f"git exited with status {result.returncode}"
         raise ConfigError(f"git diff against {diff!r} failed: {detail}.")
 
+    return result.stdout
+
+
+def _diff_targets(config: Config, diff: str) -> list[str]:
+    """
+    Resolve mutable Python files under ``config.paths`` changed against ``diff``.
+
+    :param config: project settings.
+    :param diff: git revision or diff target passed to ``--diff``.
+    :return: sorted changed file paths, or an empty list when none match.
+    :raises ConfigError: when ``diff`` is invalid or ``git diff`` fails.
+    """
+    if not diff or diff.startswith("-"):
+        raise ConfigError(f"'--diff' value {diff!r} must be a non-empty git ref that does not start with '-'.")
+
+    repo_root = Path(_run_git(["rev-parse", "--show-toplevel"], diff).rstrip("\r\n"))
+    diff_output = _run_git(["diff", "-z", "--name-only", "--diff-filter=ACMR", diff, "--"], diff)
     mutable = _mutable_python_files(config)
     matched: dict[tuple[int, int], str] = {}
 
-    for line in result.stdout.splitlines():
+    for line in diff_output.split("\0"):
+        if not line:
+            continue
+
         with contextlib.suppress(OSError):
-            status = os.stat(line)
+            status = os.stat(repo_root / line)
             key = (status.st_dev, status.st_ino)
 
             if stat.S_ISREG(status.st_mode) and key in mutable:
                 matched[key] = mutable[key]
 
-    targets = sorted(matched.values())
-
-    for target in targets:
-        if "," in target:
-            raise ConfigError(f"target path {target!r} contains ',', which pytest-gremlins splits on; rename it.")
-
-    return targets
+    return sorted(matched.values())
 
 
 def mutate_command(
@@ -160,9 +185,6 @@ def mutate_command(
             if not path or not Path(path).exists():
                 raise ConfigError(f"target path {path!r} does not exist; pass an existing file or directory.")
 
-            if "," in path:
-                raise ConfigError(f"target path {path!r} contains ',', which pytest-gremlins splits on; rename it.")
-
         targets = paths
     elif diff is not None:
         targets = _diff_targets(config, diff)
@@ -172,18 +194,22 @@ def mutate_command(
 
             return []
     else:
-        for path in config.paths:
-            if "," in path:
-                raise ConfigError(f"target path {path!r} contains ',', which pytest-gremlins splits on; rename it.")
-
         targets = config.paths
 
+    for target in targets:
+        if "," in target:
+            raise ConfigError(f"target path {target!r} contains ',', which pytest-gremlins splits on; rename it.")
+
     excludes = [_gremlin_exclude_pattern(pattern) for pattern in (*BUNDLED_EXCLUDE, *config.exclude)]
+
+    if not paths:
+        excludes.extend(_test_path_excludes(config.test_paths))
 
     return [
         sys.executable,
         "-m",
         "pytest",
+        f"--rootdir={Path.cwd()}",
         "--import-mode=importlib",
         "--disable-socket",
         "--allow-unix-socket",
@@ -242,7 +268,12 @@ def run_mutate(command: list[str], fail_under: float) -> int:
 
     percentage = summary.get("percentage")
 
-    if isinstance(percentage, bool) or not isinstance(percentage, (int, float)) or not math.isfinite(percentage):
+    if (
+        isinstance(percentage, bool)
+        or not isinstance(percentage, (int, float))
+        or (isinstance(percentage, float) and not math.isfinite(percentage))
+        or not (0 <= percentage <= 100)
+    ):
         print(f"max-lint: mutation report {REPORT_PATH} has invalid summary field 'percentage'.", file=sys.stderr)
         return 1
 

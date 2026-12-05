@@ -61,7 +61,7 @@ def validate_fail_under(value: object, source: str) -> float:
     :return: validated floor as a float.
     :raises ConfigError: when ``value`` is not a finite number in ``[0, 100]``.
     """
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not (0 <= value <= 100):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not (0 <= value <= 100) or not math.isfinite(value):
         raise ConfigError(f"{source} must be a finite number between 0 and 100, for example 95.")
 
     return float(value)

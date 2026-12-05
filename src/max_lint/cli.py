@@ -28,12 +28,11 @@ def run_commands(commands: list[list[str]]) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def _build_parser() -> argparse.ArgumentParser:
     """
-    Run the ``max-lint`` command.
+    Build the top-level CLI parser and its subcommands.
 
-    :param argv: arguments to parse; defaults to ``sys.argv[1:]``.
-    :return: the process exit code: 0 on success, 1 when a tool fails, 2 on a configuration error.
+    :return: configured argument parser.
     """
     parser = argparse.ArgumentParser(
         prog="max-lint",
@@ -67,7 +66,18 @@ def main(argv: list[str] | None = None) -> int:
         help="minimum mutation score percentage required (overrides 'mutate-fail-under')",
     )
     mutate_parser.add_argument("--no-cache", action="store_true", help="disable incremental mutation caching")
-    arguments = parser.parse_args(argv)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """
+    Run the ``max-lint`` command.
+
+    :param argv: arguments to parse; defaults to ``sys.argv[1:]``.
+    :return: the process exit code: 0 on success, 1 when a tool fails, 2 on a configuration error.
+    """
+    arguments = _build_parser().parse_args(argv)
 
     with tempfile.TemporaryDirectory() as scratch_directory:
         scratch = Path(scratch_directory)
