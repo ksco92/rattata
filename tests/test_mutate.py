@@ -10,8 +10,8 @@ import pytest
 
 from max_lint.cli import main
 from max_lint.config import Config, ConfigError
-from max_lint.mutate import REPORT_PATH, _gremlin_exclude_pattern, mutate_command, run_mutate
-from tests.helpers import write_files
+from max_lint.mutate import REPORT_PATH, mutate_command, run_mutate
+from tests.helpers import run_max_lint, write_files
 
 BASE_PYPROJECT = '[tool.max-lint]\npaths = ["src"]\ntest-paths = ["tests"]\n\n[tool.pytest.ini_options]\npythonpath = ["src"]\n'
 AND_MODULE = '''"""Boolean helper."""
@@ -33,47 +33,22 @@ from pkg import both
 
 
 def test_both() -> None:
-    """Kill every mutant in ``both``."""
+    """Cover both inputs."""
     assert both(True, True) is True
     assert both(True, False) is False
     assert both(False, True) is False
 '''
-WEAK_AND_TEST = '''"""Tests leaving one mutant alive."""
+WEAK_AND_TEST = '''"""Tests leaving one branch uncovered."""
 
 from pkg import both
 
 
 def test_both_weak() -> None:
-    """Only check the True/True branch, leaving ``and`` -> ``or`` alive."""
+    """Check only the True/True input."""
     assert both(True, True) is True
 '''
 PARDONED_AND_MODULE = AND_MODULE.replace("return first and second", "return first and second  # gremlin: pardon[equivalent] demo")
 BASE_FILES = {"pyproject.toml": BASE_PYPROJECT, "src/pkg/__init__.py": AND_MODULE, "tests/test_pkg.py": FULL_AND_TEST}
-
-
-def _run_mutate(
-    root: Path,
-    files: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
-    capfd: pytest.CaptureFixture[str],
-    *arguments: str,
-) -> tuple[int, str, str]:
-    r"""
-    Write ``files`` under ``root``, run ``max-lint``, and return exit code, stdout, and stderr.
-
-    :param root: Directory the project is written to.
-    :param files: File contents by relative path.
-    :param monkeypatch: Changes working directory to ``root``.
-    :param capfd: Captures stdout and stderr across subprocesses.
-    :param \*arguments: Arguments given to ``main``.
-    :return: Exit code, stdout text, and stderr text.
-    """
-    write_files(root, files)
-    monkeypatch.chdir(root)
-    exit_code = main(list(arguments))
-    captured = capfd.readouterr()
-
-    return exit_code, captured.out, captured.err
 
 
 def _init_git_repo(root: Path, files: dict[str, str]) -> None:
@@ -107,9 +82,7 @@ def test_mutate_passes_and_writes_cache_and_report(
     :param monkeypatch: Changes working directory to ``tmp_path``.
     :param capfd: Captures tool output.
     """
-    exit_code, _, _ = _run_mutate(tmp_path, BASE_FILES, monkeypatch, capfd, "mutate")
-
-    assert exit_code == 0
+    assert run_max_lint(tmp_path, BASE_FILES, monkeypatch, capfd, "mutate")[0] == 0
     assert (tmp_path / ".gremlins_cache").is_dir()
     assert (tmp_path / REPORT_PATH).is_file()
 
@@ -126,9 +99,7 @@ def test_top_level_check_with_mutate_runs_mutate(
     :param monkeypatch: Changes working directory to ``tmp_path``.
     :param capfd: Captures tool output.
     """
-    exit_code, _, _ = _run_mutate(tmp_path, BASE_FILES, monkeypatch, capfd, "--check", "mutate")
-
-    assert exit_code == 0
+    assert run_max_lint(tmp_path, BASE_FILES, monkeypatch, capfd, "--check", "mutate")[0] == 0
 
 
 def test_mutate_fails_at_default_floor_when_mutant_survives(
@@ -137,7 +108,7 @@ def test_mutate_fails_at_default_floor_when_mutant_survives(
     capfd: pytest.CaptureFixture[str],
 ) -> None:
     """
-    A surviving mutant fails at the default 100% floor with a one-line stderr summary.
+    A surviving mutant fails at the default 100% floor with a summary diagnostic.
 
     :param tmp_path: Project directory under test.
     :param monkeypatch: Changes working directory to ``tmp_path``.
@@ -145,10 +116,10 @@ def test_mutate_fails_at_default_floor_when_mutant_survives(
     """
     files = {**BASE_FILES, "tests/test_pkg.py": WEAK_AND_TEST}
 
-    exit_code, _, err = _run_mutate(tmp_path, files, monkeypatch, capfd, "mutate")
+    exit_code, output = run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate")
 
     assert exit_code == 1
-    assert "50.00% is below 100.00%" in err
+    assert "50.00% is below 100.00%" in output
 
 
 @pytest.mark.parametrize(
@@ -182,9 +153,7 @@ def test_mutate_fail_under_boundaries_and_cli_override(
     pyproject = BASE_PYPROJECT.replace('test-paths = ["tests"]', f'test-paths = ["tests"]\nmutate-fail-under = {toml_floor}')
     files = {"pyproject.toml": pyproject, "src/pkg/__init__.py": AND_MODULE, "tests/test_pkg.py": WEAK_AND_TEST}
 
-    exit_code, _, _ = _run_mutate(tmp_path, files, monkeypatch, capfd, "mutate", *cli_args)
-
-    assert exit_code == expected_code
+    assert run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate", *cli_args)[0] == expected_code
 
 
 @pytest.mark.parametrize(
@@ -193,8 +162,8 @@ def test_mutate_fail_under_boundaries_and_cli_override(
         (PARDONED_AND_MODULE, WEAK_AND_TEST),
         (
             PARDONED_AND_MODULE.replace("both", "pardoned_fn")
-            + '\n\ndef killed_fn(flag: bool) -> bool:\n    """Return flag."""\n    return not flag\n',
-            '"""Tests."""\n\nfrom pkg import killed_fn\n\n\ndef test_killed() -> None:\n    """Kill mutant."""\n'
+            + '\n\ndef killed_fn(flag: bool) -> bool:\n    """Invert flag."""\n    return not flag\n',
+            '"""Tests."""\n\nfrom pkg import killed_fn\n\n\ndef test_killed() -> None:\n    """Check both flags."""\n'
             "    assert killed_fn(True) is False\n    assert killed_fn(False) is True\n",
         ),
     ],
@@ -218,9 +187,7 @@ def test_mutate_pardoned_gremlins_pass_at_default_floor(
     """
     files = {**BASE_FILES, "src/pkg/__init__.py": module_text, "tests/test_pkg.py": test_text}
 
-    exit_code, _, _ = _run_mutate(tmp_path, files, monkeypatch, capfd, "mutate")
-
-    assert exit_code == 0
+    assert run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate")[0] == 0
 
 
 def test_mutate_no_cache_omits_cache_flag_and_directory(
@@ -235,9 +202,7 @@ def test_mutate_no_cache_omits_cache_flag_and_directory(
     :param monkeypatch: Changes working directory to ``tmp_path``.
     :param capfd: Captures tool output.
     """
-    exit_code, _, _ = _run_mutate(tmp_path, BASE_FILES, monkeypatch, capfd, "mutate", "--no-cache")
-
-    assert exit_code == 0
+    assert run_max_lint(tmp_path, BASE_FILES, monkeypatch, capfd, "mutate", "--no-cache")[0] == 0
     assert not (tmp_path / ".gremlins_cache").exists()
 
 
@@ -255,9 +220,7 @@ def test_mutate_positional_paths_mutates_only_named_targets(
     """
     files = {**BASE_FILES, "src/pkg/untested.py": AND_MODULE}
 
-    exit_code, _, _ = _run_mutate(tmp_path, files, monkeypatch, capfd, "mutate", "src/pkg/__init__.py")
-
-    assert exit_code == 0
+    assert run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate", "src/pkg/__init__.py")[0] == 0
 
 
 def test_mutate_tests_flag_overrides_config_test_paths(
@@ -279,19 +242,20 @@ def test_mutate_tests_flag_overrides_config_test_paths(
         "extra/test_two.py": '"""Second test."""\n\nfrom pkg import both\n\n\ndef test_two() -> None:\n    """Cover False branches."""\n    assert both(True, False) is False\n    assert both(False, True) is False\n',
     }
 
-    exit_code, _, _ = _run_mutate(
-        tmp_path,
-        files,
-        monkeypatch,
-        capfd,
-        "mutate",
-        "--tests",
-        "extra/test_one.py",
-        "--tests",
-        "extra/test_two.py",
+    assert (
+        run_max_lint(
+            tmp_path,
+            files,
+            monkeypatch,
+            capfd,
+            "mutate",
+            "--tests",
+            "extra/test_one.py",
+            "--tests",
+            "extra/test_two.py",
+        )[0]
+        == 0
     )
-
-    assert exit_code == 0
 
 
 def test_mutate_respects_config_and_bundled_excludes(
@@ -320,9 +284,62 @@ def test_mutate_respects_config_and_bundled_excludes(
         "tests/test_pkg.py": FULL_AND_TEST,
     }
 
-    exit_code, _, _ = _run_mutate(tmp_path, files, monkeypatch, capfd, "mutate")
+    assert run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate")[0] == 0
+
+
+def test_mutate_excludes_test_paths_without_hiding_matching_source_subdirs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """
+    With ``paths = ["."]`` and ``test-paths = ["tests"]``, ``tests/helpers.py`` is excluded while ``src/pkg/tests/factories.py`` is mutated.
+
+    :param tmp_path: Project directory under test.
+    :param monkeypatch: Changes working directory to ``tmp_path``.
+    :param capfd: Captures tool output.
+    """
+    files = {
+        "pyproject.toml": '[tool.max-lint]\npaths = ["."]\ntest-paths = ["tests"]\n\n[tool.pytest.ini_options]\npythonpath = ["src"]\n',
+        "src/pkg/__init__.py": '"""Package."""\n',
+        "src/pkg/tests/__init__.py": '"""Factories package."""\n',
+        "src/pkg/tests/factories.py": AND_MODULE,
+        "tests/helpers.py": AND_MODULE,
+        "tests/test_pkg.py": FULL_AND_TEST.replace("from pkg import both", "from pkg.tests.factories import both"),
+    }
+
+    exit_code, _ = run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate")
+    report = json.loads((tmp_path / REPORT_PATH).read_text(encoding="utf-8"))
 
     assert exit_code == 0
+    assert list(report["files"]) == [str((tmp_path / "src/pkg/tests/factories.py").resolve())]
+
+
+def test_mutate_pins_rootdir_when_parent_directory_holds_pytest_ini(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Passing ``--rootdir`` keeps ``gremlins.json`` in the project directory even when a parent directory holds ``pytest.ini``.
+
+    :param tmp_path: Directory holding a parent ``pytest.ini`` and a child project directory.
+    :param monkeypatch: Changes working directory to the child project.
+    :param capfd: Captures tool output.
+    """
+    (tmp_path / "pytest.ini").write_text("[pytest]\npythonpath = project/src\n")
+    project = tmp_path / "project"
+    files = {
+        "pyproject.toml": '[tool.max-lint]\npaths = ["src"]\ntest-paths = ["tests"]\n',
+        "src/pkg/__init__.py": AND_MODULE,
+        "tests/test_pkg.py": FULL_AND_TEST,
+    }
+
+    exit_code, _ = run_max_lint(project, files, monkeypatch, capfd, "mutate")
+
+    assert exit_code == 0
+    assert (project / REPORT_PATH).is_file()
+    assert not (tmp_path / REPORT_PATH).exists()
 
 
 def test_mutate_zero_gremlins_exits_zero(
@@ -343,9 +360,7 @@ def test_mutate_zero_gremlins_exits_zero(
         "tests/test_pkg.py": '"""Tests."""\n\nimport pkg\n\n\ndef test_import() -> None:\n    """Import module."""\n    assert pkg\n',
     }
 
-    exit_code, _, _ = _run_mutate(tmp_path, files, monkeypatch, capfd, "mutate")
-
-    assert exit_code == 0
+    assert run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate")[0] == 0
 
 
 def test_mutate_diff_mutates_only_changed_mutable_files(
@@ -360,13 +375,7 @@ def test_mutate_diff_mutates_only_changed_mutable_files(
     :param monkeypatch: Changes working directory to ``tmp_path``.
     :param capfd: Captures tool output.
     """
-    _init_git_repo(
-        tmp_path,
-        {
-            **BASE_FILES,
-            "src/pkg/untouched.py": AND_MODULE,
-        },
-    )
+    _init_git_repo(tmp_path, {**BASE_FILES, "src/pkg/untouched.py": AND_MODULE})
     (tmp_path / "src/pkg/__init__.py").write_text(AND_MODULE.replace("both", "both_updated"))
     (tmp_path / "tests/test_pkg.py").write_text(FULL_AND_TEST.replace("both", "both_updated"))
     monkeypatch.chdir(tmp_path)
@@ -377,6 +386,68 @@ def test_mutate_diff_mutates_only_changed_mutable_files(
 
     assert exit_code == 0
     assert list(report["files"]) == [str((tmp_path / "src/pkg/__init__.py").resolve())]
+
+
+def test_mutate_diff_in_monorepo_subdirectory_resolves_from_git_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """
+    ``--diff HEAD`` resolves git paths relative to the repository root when ``pyproject.toml`` sits in a subdirectory.
+
+    :param tmp_path: Git repository root holding ``subpkg/``.
+    :param monkeypatch: Changes working directory to ``subpkg``.
+    :param capfd: Captures tool output.
+    """
+    subpkg_files = {f"subpkg/{name}": content for name, content in BASE_FILES.items()}
+    _init_git_repo(tmp_path, {**subpkg_files, "subpkg/src/pkg/untouched.py": AND_MODULE})
+    subpkg = tmp_path / "subpkg"
+    (subpkg / "src/pkg/__init__.py").write_text(AND_MODULE.replace("both", "both_updated"))
+    (subpkg / "tests/test_pkg.py").write_text(FULL_AND_TEST.replace("both", "both_updated"))
+    monkeypatch.chdir(subpkg)
+
+    exit_code = main(["mutate", "--diff", "HEAD"])
+    capfd.readouterr()
+    report = json.loads((subpkg / REPORT_PATH).read_text(encoding="utf-8"))
+
+    assert exit_code == 0
+    assert list(report["files"]) == [str((subpkg / "src/pkg/__init__.py").resolve())]
+
+
+def test_mutate_diff_handles_non_ascii_filename(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """
+    ``--diff HEAD`` resolves non-ASCII filenames without octal-escaping failures via ``git diff -z``.
+
+    :param tmp_path: Project directory with a real git repository.
+    :param monkeypatch: Changes working directory to ``tmp_path``.
+    :param capfd: Captures tool output.
+    """
+    _init_git_repo(
+        tmp_path,
+        {
+            "pyproject.toml": BASE_PYPROJECT,
+            "src/pkg/__init__.py": '"""Package."""\n',
+            "src/pkg/café.py": AND_MODULE,
+            "tests/test_pkg.py": FULL_AND_TEST.replace("from pkg import both", "from pkg.café import both"),
+        },
+    )
+    (tmp_path / "src/pkg/café.py").write_text(AND_MODULE.replace("both", "both_updated"))
+    (tmp_path / "tests/test_pkg.py").write_text(
+        FULL_AND_TEST.replace("from pkg import both", "from pkg.café import both_updated").replace("both(", "both_updated("),
+    )
+    monkeypatch.chdir(tmp_path)
+
+    exit_code = main(["mutate", "--diff", "HEAD"])
+    capfd.readouterr()
+    report = json.loads((tmp_path / REPORT_PATH).read_text(encoding="utf-8"))
+
+    assert exit_code == 0
+    assert list(report["files"]) == [str((tmp_path / "src/pkg/café.py").resolve())]
 
 
 def test_mutate_diff_with_no_changed_mutable_python_files_exits_zero_without_pytest(
@@ -435,9 +506,7 @@ def test_bare_and_test_commands_never_run_mutation_testing(
 
     with patch("max_lint.cli.run_mutate") as mocked_mutate:
         for args in ([], ["lint"], ["test"]):
-            exit_code, _, _ = _run_mutate(tmp_path, files, monkeypatch, capfd, *args)
-
-            assert exit_code == 0
+            assert run_max_lint(tmp_path, files, monkeypatch, capfd, *args)[0] == 0
 
     mocked_mutate.assert_not_called()
 
@@ -518,6 +587,11 @@ def test_run_mutate_enforces_errors_timeouts_and_survivors(
             '{"summary": {"total": 1, "zapped": 1, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": NaN}}',
             "invalid summary field 'percentage'",
         ),
+        (
+            0,
+            f'{{"summary": {{"total": 1, "zapped": 1, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": {"1" + "0" * 399}}}}}',
+            "invalid summary field 'percentage'",
+        ),
     ],
     ids=[
         "pytest-nonzero",
@@ -526,6 +600,7 @@ def test_run_mutate_enforces_errors_timeouts_and_survivors(
         "non-dict-payload",
         "bool-count",
         "nan-percentage",
+        "oversized-int-percentage",
     ],
 )
 def test_run_mutate_handles_pytest_and_report_failures(
@@ -581,6 +656,7 @@ def test_run_mutate_handles_pytest_and_report_failures(
         (["mutate", "--fail-under", "101"], {}, "must be a finite number"),
         (["mutate", "--fail-under", "nan"], {}, "must be a finite number"),
         (["mutate", "--fail-under", "inf"], {}, "must be a finite number"),
+        (["mutate", "--fail-under", "1" + "0" * 399], {}, "must be a finite number"),
         (["mutate"], {"pyproject.toml": '[tool.max-lint]\npaths = ["src"]\n'}, "'test-paths' in [tool.max-lint] is empty"),
         (
             ["mutate"],
@@ -600,6 +676,7 @@ def test_run_mutate_handles_pytest_and_report_failures(
         "over-100-fail-under",
         "nan-fail-under",
         "inf-fail-under",
+        "oversized-int-fail-under",
         "empty-test-paths",
         "comma-in-config-paths",
     ],
@@ -617,16 +694,16 @@ def test_mutate_configuration_errors_exit_two(
 
     :param tmp_path: Project directory under test.
     :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures stderr output.
+    :param capfd: Captures output.
     :param args: CLI arguments passed to ``main``.
     :param extra_files: Files overriding ``BASE_FILES``.
-    :param err_fragment: Substring expected on stderr.
+    :param err_fragment: Substring expected in output.
     """
-    exit_code, _, err = _run_mutate(tmp_path, {**BASE_FILES, **extra_files}, monkeypatch, capfd, *args)
+    exit_code, output = run_max_lint(tmp_path, {**BASE_FILES, **extra_files}, monkeypatch, capfd, *args)
 
     assert exit_code == 2
-    assert err_fragment in err
-    assert err.count("\n") == 1
+    assert err_fragment in output
+    assert output.count("\n") == 1
 
 
 def test_mutate_diff_edge_cases_and_exclude_patterns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -646,10 +723,13 @@ def test_mutate_diff_edge_cases_and_exclude_patterns(tmp_path: Path, monkeypatch
 
     with patch(
         "max_lint.mutate.subprocess.run",
-        return_value=MagicMock(returncode=0, stdout="src/pkg/__init__.py\nsrc/pkg/hardlink.py\n"),
+        side_effect=[
+            MagicMock(returncode=0, stdout=f"{tmp_path}\n"),
+            MagicMock(returncode=0, stdout="src/pkg/__init__.py\0src/pkg/hardlink.py\0\0"),
+        ],
     ):
         command = mutate_command(
-            Config(["src"], ["tests"], ["./gen/", "src/v/*", "src/keep/**", "/"], [], [], {}, []),
+            Config(["src"], ["tests", "../outside_tests"], ["./gen/", "src/v/*", "src/keep/**", "/"], [], [], {}, []),
             tmp_path,
             diff="HEAD",
             tests=[str(tmp_path / "tests")],
@@ -657,13 +737,21 @@ def test_mutate_diff_edge_cases_and_exclude_patterns(tmp_path: Path, monkeypatch
         )
 
     assert "--gremlin-cache" not in command
+    assert f"--rootdir={tmp_path.resolve()}" in command
     assert "--gremlin-targets=src/pkg/__init__.py" in command
     assert "--gremlin-exclude=**/gen/**" in command
     assert "--gremlin-exclude=src/v/**" in command
     assert "--gremlin-exclude=src/keep/**" in command
+    assert "--gremlin-exclude=/" in command
+    assert "--gremlin-exclude=tests/**" in command
     assert str(tmp_path / "tests") in command
-    assert _gremlin_exclude_pattern("/") == "/"
 
-    with patch("max_lint.mutate.subprocess.run", return_value=MagicMock(returncode=0, stdout="src/pkg/a,b.py\n")):
+    with patch(
+        "max_lint.mutate.subprocess.run",
+        side_effect=[
+            MagicMock(returncode=0, stdout=f"{tmp_path}\n"),
+            MagicMock(returncode=0, stdout="src/pkg/a,b.py\0"),
+        ],
+    ):
         with pytest.raises(ConfigError, match="contains ','"):
             mutate_command(Config(["src"], ["tests"], [], [], [], {}, []), tmp_path, diff="HEAD")

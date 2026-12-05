@@ -167,6 +167,10 @@ def test_load_config_without_pyproject_names_the_file(tmp_path: Path) -> None:
             '[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = -inf\n',
             "'mutate-fail-under' in .* must be a finite number between 0 and 100",
         ),
+        (
+            f'[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = {"1" + "0" * 399}\n',
+            "'mutate-fail-under' in .* must be a finite number between 0 and 100",
+        ),
     ],
 )
 def test_load_config_rejects_invalid_settings(tmp_path: Path, text: str, message: str) -> None:
