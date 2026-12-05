@@ -45,6 +45,7 @@ exclude = ["generated", "src/vendored/*"]
 coverage-source = ["src", "shared"]
 coverage-omit = ["*/generated.py"]
 per-file-ignores = { "src/legacy/*" = ["D100", "D103"] }
+mutate-fail-under = 85.5
 """,
     )
 
@@ -56,6 +57,7 @@ per-file-ignores = { "src/legacy/*" = ["D100", "D103"] }
         coverage_omit=["*/generated.py"],
         per_file_ignores={"src/legacy/*": ["D100", "D103"]},
         black_target_versions=["py312", "py313", "py314", "py315"],
+        mutate_fail_under=85.5,
     )
 
 
@@ -75,6 +77,7 @@ def test_load_config_defaults_optional_keys(tmp_path: Path) -> None:
         coverage_omit=[],
         per_file_ignores={},
         black_target_versions=[],
+        mutate_fail_under=100.0,
     )
 
 
@@ -136,6 +139,38 @@ def test_load_config_without_pyproject_names_the_file(tmp_path: Path) -> None:
             '[tool.max-lint]\npaths = ["src"]\nper-file-ignores = { "src/a.py" = ["D100: x"] }\n',
             "'per-file-ignores' in .* must be a table",
         ),
+        (
+            '[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = true\n',
+            "'mutate-fail-under' in .* must be a finite number between 0 and 100",
+        ),
+        (
+            '[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = "90"\n',
+            "'mutate-fail-under' in .* must be a finite number between 0 and 100",
+        ),
+        (
+            '[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = -0.1\n',
+            "'mutate-fail-under' in .* must be a finite number between 0 and 100",
+        ),
+        (
+            '[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = 100.1\n',
+            "'mutate-fail-under' in .* must be a finite number between 0 and 100",
+        ),
+        (
+            '[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = nan\n',
+            "'mutate-fail-under' in .* must be a finite number between 0 and 100",
+        ),
+        (
+            '[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = inf\n',
+            "'mutate-fail-under' in .* must be a finite number between 0 and 100",
+        ),
+        (
+            '[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = -inf\n',
+            "'mutate-fail-under' in .* must be a finite number between 0 and 100",
+        ),
+        (
+            f'[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = {"1" + "0" * 399}\n',
+            "'mutate-fail-under' in .* must be a finite number between 0 and 100",
+        ),
     ],
 )
 def test_load_config_rejects_invalid_settings(tmp_path: Path, text: str, message: str) -> None:
@@ -150,6 +185,24 @@ def test_load_config_rejects_invalid_settings(tmp_path: Path, text: str, message
 
     with pytest.raises(ConfigError, match=message):
         load_config(pyproject)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("0", 0.0), ("100", 100.0), ("95.5", 95.5)],
+    ids=["zero", "hundred", "fraction"],
+)
+def test_load_config_accepts_mutate_fail_under_boundaries(tmp_path: Path, raw: str, expected: float) -> None:
+    """
+    ``mutate-fail-under`` accepts 0, 100, and fractional values as floats.
+
+    :param tmp_path: Project directory the fixture files are written to.
+    :param raw: TOML literal value under test.
+    :param expected: Expected float stored on ``Config``.
+    """
+    pyproject = write_pyproject(tmp_path, f'[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = {raw}\n')
+
+    assert load_config(pyproject).mutate_fail_under == expected
 
 
 @pytest.mark.parametrize(

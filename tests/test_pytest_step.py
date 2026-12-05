@@ -9,7 +9,7 @@ from coverage import Coverage
 from max_lint.cli import main
 from max_lint.config import Config
 from max_lint.pytest_step import pytest_command
-from tests.helpers import write_files
+from tests.helpers import run_max_lint
 
 BASE_PYPROJECT = """[tool.max-lint]
 paths = ["src"]
@@ -68,31 +68,6 @@ LOOSE_COVERAGE = {
 }
 NOT_REACHED = "Required test coverage of 95% not reached"
 NO_FILES = "measured no files"
-
-
-def run_max_lint(
-    root: Path,
-    files: dict[str, str],
-    monkeypatch: pytest.MonkeyPatch,
-    capfd: pytest.CaptureFixture[str],
-    *arguments: str,
-) -> tuple[int, str]:
-    r"""
-    Write ``files`` under ``root``, run ``max-lint`` there and return the exit code and the combined output.
-
-    :param root: Directory the files are written under and max-lint runs in.
-    :param files: File contents by relative path.
-    :param monkeypatch: Changes the working directory to ``root``.
-    :param capfd: Captures the output of the tools the run starts.
-    :param \*arguments: Arguments given to max-lint.
-    :return: Exit code and combined output.
-    """
-    write_files(root, files)
-    monkeypatch.chdir(root)
-    exit_code = main(list(arguments))
-    captured = capfd.readouterr()
-
-    return exit_code, captured.out + captured.err
 
 
 def sized_module(missed: int, statements: int) -> str:
