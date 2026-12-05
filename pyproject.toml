@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "max-lint"
-version = "0.13.0"
+version = "0.14.0"
 description = "One command that runs black, isort, flake8, mypy and pytest with a single shared configuration."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -39,6 +39,7 @@ dependencies = [
     "pytest-cov==7.1.0",
     "pytest-socket==0.8.1",
     "coverage==7.17.3",
+    "pytest-gremlins==1.15.1",
 ]
 
 [project.urls]

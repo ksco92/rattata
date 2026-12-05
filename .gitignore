@@ -9,5 +9,7 @@ build/
 htmlcov/
 .mypy_cache/
 .pytest_cache/
+.gremlins_cache/
+coverage/
 .idea/
 .DS_Store
