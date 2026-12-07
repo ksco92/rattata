@@ -18,6 +18,7 @@ from max_lint.config import Config, ConfigError
 STYLE = files("max_lint") / "style"
 BUNDLED_EXCLUDE = (".git", ".venv")
 INIT_CODES = ("D104", "F401")
+TEST_CODES = ("D103", "DOC101", "DOC103")
 FLAKE8_SEPARATORS = re.compile(r"[\s:,]")
 TOOL_ENVIRONMENT = {"DOCUTILSCONFIG": str(STYLE / "docutils.conf"), "PYTHONSAFEPATH": "1"}
 
@@ -70,10 +71,14 @@ def per_file_ignores(config: Config, targets: list[str]) -> str:
     :return: the config file text.
     :raises ConfigError: when a target that needs ignored codes has whitespace, ``:``, ``,`` or a non-UTF-8 name.
     """
+    test_roots = [Path(os.path.abspath(path)) for path in config.test_paths]
     lines = ["[flake8]", "per-file-ignores ="]
 
     for target in targets:
         codes = list(INIT_CODES) if os.path.basename(target) == "__init__.py" else []
+
+        if any(Path(os.path.abspath(target)).is_relative_to(root) for root in test_roots):
+            codes.extend(TEST_CODES)
 
         for glob, entry_codes in config.per_file_ignores.items():
             if fnmatchcase(target, os.path.normpath(glob)):

@@ -112,6 +112,31 @@ def _reject_locked_mypy_keys(document: dict[str, object]) -> None:
                 raise ConfigError(f"{key!r} is set in {place}, but max-lint fixes it; remove it.")
 
 
+def _validate_per_file_ignores(raw: object) -> dict[str, list[str]]:
+    """
+    Validate the ``per-file-ignores`` table from ``[tool.max-lint]``.
+
+    :param raw: raw ``per-file-ignores`` value from ``pyproject.toml``.
+    :return: validated glob-to-codes mapping.
+    :raises ConfigError: when the table, a glob or a flake8 code is invalid.
+    """
+    if not isinstance(raw, dict) or not all(
+        glob and _is_str_list(codes) and all(FLAKE8_CODE.fullmatch(code) for code in codes) for glob, codes in raw.items()
+    ):
+        raise ConfigError(
+            "'per-file-ignores' in [tool.max-lint] must be a table of non-empty path glob to a list of flake8 codes such as \"D100\".",
+        )
+
+    for glob in raw:
+        if Path(glob).is_absolute() or glob.endswith("/"):
+            raise ConfigError(
+                f"'per-file-ignores' in [tool.max-lint] has the glob {glob!r}, which matches no file; "
+                "use a path relative to pyproject.toml that ends in a file name or pattern.",
+            )
+
+    return raw
+
+
 def load_config(pyproject: Path) -> Config:
     """
     Read and validate the ``[tool.max-lint]`` table of a ``pyproject.toml``.
@@ -150,22 +175,7 @@ def load_config(pyproject: Path) -> Config:
     if not table["paths"]:
         raise ConfigError("'paths' in [tool.max-lint] is empty; list at least one source path.")
 
-    per_file_ignores = table.get("per-file-ignores", {})
-
-    if not isinstance(per_file_ignores, dict) or not all(
-        glob and _is_str_list(codes) and all(FLAKE8_CODE.fullmatch(code) for code in codes)
-        for glob, codes in per_file_ignores.items()
-    ):
-        raise ConfigError(
-            "'per-file-ignores' in [tool.max-lint] must be a table of non-empty path glob to a list of flake8 codes such as \"D100\".",
-        )
-
-    for glob in per_file_ignores:
-        if Path(glob).is_absolute() or glob.endswith("/"):
-            raise ConfigError(
-                f"'per-file-ignores' in [tool.max-lint] has the glob {glob!r}, which matches no file; "
-                "use a path relative to pyproject.toml that ends in a file name or pattern.",
-            )
+    per_file_ignores = _validate_per_file_ignores(table.get("per-file-ignores", {}))
 
     for key in ("paths", "test-paths"):
         for path in table.get(key, []):

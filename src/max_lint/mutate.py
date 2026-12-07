@@ -224,6 +224,52 @@ def mutate_command(
     ]
 
 
+def _read_mutate_summary() -> tuple[dict[str, int], float] | None:
+    """
+    Read and validate the summary counts and score from ``gremlins.json``.
+
+    :return: ``(counts, percentage)`` when valid, or ``None`` after printing an error.
+    """
+    try:
+        payload = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+    except OSError as exc:
+        print(f"max-lint: mutation report {REPORT_PATH} could not be read ({exc}).", file=sys.stderr)
+        return None
+    except ValueError as exc:
+        print(f"max-lint: mutation report {REPORT_PATH} is not valid JSON ({exc}).", file=sys.stderr)
+        return None
+
+    summary = payload.get("summary") if isinstance(payload, dict) else None
+
+    if not isinstance(summary, dict):
+        print(f"max-lint: mutation report {REPORT_PATH} is missing a 'summary' object.", file=sys.stderr)
+        return None
+
+    counts: dict[str, int] = {}
+
+    for key in ("total", "zapped", "survived", "timeout", "error", "pardoned"):
+        value = summary.get(key)
+
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            print(f"max-lint: mutation report {REPORT_PATH} has invalid summary field {key!r}.", file=sys.stderr)
+            return None
+
+        counts[key] = value
+
+    percentage = summary.get("percentage")
+
+    if (
+        isinstance(percentage, bool)
+        or not isinstance(percentage, (int, float))
+        or (isinstance(percentage, float) and not math.isfinite(percentage))
+        or not (0 <= percentage <= 100)
+    ):
+        print(f"max-lint: mutation report {REPORT_PATH} has invalid summary field 'percentage'.", file=sys.stderr)
+        return None
+
+    return counts, float(percentage)
+
+
 def run_mutate(command: list[str], fail_under: float) -> int:
     """
     Run the mutation command and enforce ``fail_under`` and zero errors or timeouts from ``gremlins.json``.
@@ -240,43 +286,12 @@ def run_mutate(command: list[str], fail_under: float) -> int:
     if subprocess.run(command, check=False).returncode != 0:
         return 1
 
-    try:
-        payload = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
-    except OSError as exc:
-        print(f"max-lint: mutation report {REPORT_PATH} could not be read ({exc}).", file=sys.stderr)
-        return 1
-    except ValueError as exc:
-        print(f"max-lint: mutation report {REPORT_PATH} is not valid JSON ({exc}).", file=sys.stderr)
+    parsed = _read_mutate_summary()
+
+    if parsed is None:
         return 1
 
-    summary = payload.get("summary") if isinstance(payload, dict) else None
-
-    if not isinstance(summary, dict):
-        print(f"max-lint: mutation report {REPORT_PATH} is missing a 'summary' object.", file=sys.stderr)
-        return 1
-
-    counts: dict[str, int] = {}
-
-    for key in ("total", "zapped", "survived", "timeout", "error", "pardoned"):
-        value = summary.get(key)
-
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            print(f"max-lint: mutation report {REPORT_PATH} has invalid summary field {key!r}.", file=sys.stderr)
-            return 1
-
-        counts[key] = value
-
-    percentage = summary.get("percentage")
-
-    if (
-        isinstance(percentage, bool)
-        or not isinstance(percentage, (int, float))
-        or (isinstance(percentage, float) and not math.isfinite(percentage))
-        or not (0 <= percentage <= 100)
-    ):
-        print(f"max-lint: mutation report {REPORT_PATH} has invalid summary field 'percentage'.", file=sys.stderr)
-        return 1
-
+    counts, score = parsed
     total = counts["total"]
     zapped = counts["zapped"]
     survived = counts["survived"]
@@ -294,15 +309,12 @@ def run_mutate(command: list[str], fail_under: float) -> int:
 
     effective_total = total - pardoned
 
-    if total > 0 and effective_total > 0:
-        score = float(percentage)
-
-        if (fail_under == 100.0 and survived > 0) or score < fail_under:
-            print(
-                f"max-lint: mutation score {score:.2f}% is below {fail_under:.2f}% "
-                f"({zapped} zapped, {survived} survived, {pardoned} pardoned out of {total}).",
-                file=sys.stderr,
-            )
-            return 1
+    if total > 0 and effective_total > 0 and ((fail_under == 100.0 and survived > 0) or score < fail_under):
+        print(
+            f"max-lint: mutation score {score:.2f}% is below {fail_under:.2f}% "
+            f"({zapped} zapped, {survived} survived, {pardoned} pardoned out of {total}).",
+            file=sys.stderr,
+        )
+        return 1
 
     return 0
