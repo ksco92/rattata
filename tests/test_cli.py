@@ -126,6 +126,7 @@ def test_lint_rejects_file_name_that_is_not_utf8(
     exit_code = main(["lint"])
 
     assert exit_code == 2
+
     assert capsys.readouterr().err == (
         "max-lint: 'src/bad\\udcff/__init__.py' needs ignored codes from [tool.max-lint] but flake8 cannot name a path with whitespace, "
         "':', ',' or a name that is not UTF-8; rename it or add it to 'exclude'.\n"

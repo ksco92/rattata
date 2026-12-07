@@ -141,7 +141,7 @@ SOURCE_MXL_CASES = [
                 "    elif x == 4:\n"
                 "        return 4\n"
                 "    elif x == 5:\n"
-                "        return 5\n"
+                "        return 5\n\n"
                 "    return 0\n\n\n"
                 "def _deep(flag: bool) -> int:\n"
                 '    """\n    Exercise nesting past limit.\n\n    :param flag: branch toggle.\n    :return: nested result.\n    """\n\n'
@@ -160,8 +160,8 @@ SOURCE_MXL_CASES = [
                 "    return 0\n"
             ),
         },
-        [(10, 4, "MXL006"), (19, 4, "MXL006"), (71, 20, "MXL007")],
-        ["src/mod.py:10:5: MXL006", "src/mod.py:19:5: MXL006", "src/mod.py:71:21: MXL007"],
+        [(10, 4, "MXL006"), (19, 4, "MXL006"), (72, 20, "MXL007")],
+        ["src/mod.py:10:5: MXL006", "src/mod.py:19:5: MXL006", "src/mod.py:72:21: MXL007"],
         id="mxl006-mxl007",
     ),
     pytest.param(
@@ -275,11 +275,13 @@ def test_comment_ratio_boundaries_and_exclusions() -> None:
     assert _run_plugin(exact_40) == []
 
     over_40 = "".join(f"# c{i}\n" for i in range(9)) + "".join(f"X{i} = {i}\n" for i in range(11))
+
     over_40_plugin = MaxLintPlugin(
         ast.parse(over_40),
         lines=over_40.splitlines(keepends=True),
         file_tokens=list(tokenize.generate_tokens(io.StringIO(over_40).readline)),
     )
+
     over_40_errors = over_40_plugin.run()
 
     assert [(line, col, message.split()[0]) for line, col, message, _ in over_40_errors] == [(1, 0, "MXL005")]
@@ -536,6 +538,7 @@ def test_mxl013_function_length_boundaries_and_test_exemption() -> None:
     """Function body limit is 60 code lines excluding comments, blank lines, docstrings, nested defs and test files."""
     body_60 = "".join(f"    x{i} = {i}\n" for i in range(60))
     body_61 = "".join(f"    x{i} = {i}\n" for i in range(61))
+
     passing = (
         "def f(\n    arg: int,\n) -> int:\n"
         '    """\n    Summary.\n\n    :param arg: value.\n    :return: sum.\n    """\n'
@@ -1039,7 +1042,8 @@ def test_new_mxl_rules_end_to_end_under_max_lint(
     capfd: pytest.CaptureFixture[str],
 ) -> None:
     """``max-lint lint --check`` reports ``MXL013``–``MXL024`` across source and test files."""
-    long_body = "    total = 0\n" + "    total += 1\n" * 59 + "    return total\n"
+    long_body = "    total = 0\n" + "    total += 1\n" * 59 + "\n    return total\n"
+
     src_mod = (
         '"""Fixture module."""\n\n'
         "import json\n"
@@ -1054,7 +1058,7 @@ def test_new_mxl_rules_end_to_end_under_max_lint(
         "    :param raw: input.\n    :return: flag.\n    :raises ValueError: always.\n"
         '    """\n'
         '    if "k" in json.loads(raw):\n'
-        '        raise ValueError("missing period")\n'
+        '        raise ValueError("missing period")\n\n'
         "    return False\n\n\n"
         "def _tiny_helper(x: int) -> int:\n"
         '    """\n    Return value.\n\n    :param x: input.\n    :return: same value.\n    """\n'
@@ -1067,6 +1071,7 @@ def test_new_mxl_rules_end_to_end_under_max_lint(
         '        """\n        Show.\n\n        :return: helper output.\n        """\n'
         "        return _tiny_helper(1)\n"
     )
+
     test_mod = (
         '"""Fixture tests."""\n\n'
         "from unittest.mock import patch\n\n"
@@ -1079,6 +1084,7 @@ def test_new_mxl_rules_end_to_end_under_max_lint(
         "def test_raise() -> None:\n"
         '    raise RuntimeError("no dot")\n'
     )
+
     write_files(
         tmp_path,
         {

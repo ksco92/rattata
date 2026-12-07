@@ -228,6 +228,7 @@ def test_bundled_flake8_and_pydoclint_options(
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
 
     assert exit_code == 1
+
     assert flake8_codes(output) == [
         "src/mod.py:12:35: ANN401",
         "src/mod.py:33:1: DOC101",
@@ -253,6 +254,7 @@ def test_lint_separates_first_party_imports(
 ) -> None:
     """The project's own package sorts after third-party imports."""
     module = '"""Fixture module."""\n\nimport os\nfrom app import helpers\nimport black\n\nVALUE = (os, helpers, black)\n'
+
     write_files(
         tmp_path,
         {
@@ -266,6 +268,7 @@ def test_lint_separates_first_party_imports(
     exit_code, _ = lint(tmp_path, monkeypatch, capfd)
 
     assert exit_code == 0
+
     assert (tmp_path / package / "main.py").read_text() == (
         '"""Fixture module."""\n\nimport os\n\nimport black\n\nfrom app import helpers\n\nVALUE = (os, helpers, black)\n'
     )
@@ -312,6 +315,7 @@ def test_test_paths_ignore_d103_doc101_doc103_while_paths_enforce_them(
 ) -> None:
     """Files under ``test-paths`` ignore ``D103``, ``DOC101`` and ``DOC103`` while keeping ``DOC201`` and full source checks."""
     missing_doc = '"""Fixture module."""\n\n\ndef bare(value: int) -> None:\n    assert value\n'
+
     write_files(
         tmp_path,
         {
@@ -326,6 +330,7 @@ def test_test_paths_ignore_d103_doc101_doc103_while_paths_enforce_them(
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
 
     assert exit_code == 1
+
     assert flake8_codes(output) == [
         "checks/nested/test_mod.py:4:1: DOC201",
         "lib/bare.py:4:1: D103",
@@ -349,6 +354,7 @@ def test_test_function_without_docstring_or_with_fixtures_under_test_paths_passe
         '    """Check boundary."""\n'
         "    assert fixture_value == 1\n"
     )
+
     write_files(
         tmp_path,
         {
@@ -432,6 +438,7 @@ def test_ignored_codes_add_up_per_file_and_match_exactly(
 ) -> None:
     """Each file ignores the union of the codes whose source matches it, and no other codes."""
     lambda_module = "import os\n\nSQUARE = lambda value: value * value\n"
+
     write_files(
         tmp_path,
         {
@@ -454,6 +461,7 @@ def test_ignored_codes_add_up_per_file_and_match_exactly(
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
 
     assert exit_code == 1
+
     assert flake8_codes(output) == [
         "src/m1.py:1:1: D100",
         "src/other/y.py:1:1: D100",
@@ -511,6 +519,7 @@ def test_exclude_removes_file_from_every_tool(
 ) -> None:
     """Excluded files and the bundled ``.venv`` exclude are neither rewritten nor reported."""
     broken = f"import json\n{UNFORMATTED_MODULE}"
+
     write_files(
         tmp_path,
         {
@@ -560,6 +569,7 @@ def test_path_outside_project_is_linted(
             "shared/etl/job.py": UNFORMATTED_MODULE,
         },
     )
+
     monkeypatch.setenv("PATH", str(tmp_path / "no-tools"))
 
     exit_code, output = lint(tmp_path / "project", monkeypatch, capfd)
@@ -590,6 +600,7 @@ def test_project_modules_named_like_tools_are_not_imported(
 ) -> None:
     """A module at the project root named like a tool or a dependency never runs."""
     marker = tmp_path / "imported"
+
     write_files(
         tmp_path,
         {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": UNFORMATTED_MODULE, planted: f"open({str(marker)!r}, 'w').close()\n"},
@@ -614,6 +625,7 @@ def test_docstring_parsing_ignores_project_docutils_config(
     """A ``docutils.conf`` in the project, even one named by ``DOCUTILSCONFIG``, does not open the files it names."""
     outside = tmp_path / "outside.txt"
     outside.write_text("unchanged\n")
+
     write_files(
         tmp_path,
         {
@@ -642,10 +654,12 @@ def test_docstring_raw_and_include_directives_are_disabled(
     BeaconHandler.received.clear()
     server = http.server.HTTPServer(("127.0.0.1", 0), BeaconHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+
     docstring = (
         f'"""\nFixture module.\n\n.. raw:: html\n   :url: http://127.0.0.1:{server.server_address[1]}/beacon\n\n'
         f'.. include:: {tmp_path}\n\n.. raw:: html\n\n   <b>inline</b>\n"""\n'
     )
+
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": docstring})
 
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
@@ -654,6 +668,7 @@ def test_docstring_raw_and_include_directives_are_disabled(
 
     assert BeaconHandler.received == []
     assert exit_code == 1
+
     assert re.findall(r"RST299 .*", output) == [
         'RST299 "raw" directive disabled.',
         'RST299 "include" directive disabled.',
@@ -708,6 +723,7 @@ def test_only_unresolvable_python_entries_is_a_configuration_error(
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
 
     assert exit_code == 2
+
     assert output == (
         "max-lint: no Python files found under 'paths' and 'test-paths' in [tool.max-lint]; point them at Python sources.\n"
     )
@@ -799,6 +815,7 @@ def test_file_named_dash_stops_the_run_before_any_tool_starts(
         tmp_path,
         {"pyproject.toml": f"[tool.max-lint]\n{settings}\n", "src/mod.py": FORMATTED_MODULE, "-": FORMATTED_MODULE},
     )
+
     started: list[list[str]] = []
     monkeypatch.setattr("max_lint.cli.subprocess.run", lambda command, **_: started.append(command))
 
@@ -914,8 +931,26 @@ def test_mypy_command_receives_the_files_flake8_receives(tmp_path: Path, monkeyp
 
     commands = lint_commands(load_config(Path("pyproject.toml")), check=True, scratch=tmp_path)
 
-    assert commands[2][-2:] == ["src/mod.py", "tests/test_mod.py"]
+    assert commands[3][-2:] == ["src/mod.py", "tests/test_mod.py"]
     assert commands[-1][-2:] == ["./src/mod.py", "./tests/test_mod.py"]
+
+
+def test_lint_commands_place_spacing_after_isort_and_before_flake8(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Write mode runs ``max_lint.spacing`` after isort and check mode passes ``--check`` without commas."""
+    write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": FORMATTED_MODULE})
+    monkeypatch.chdir(tmp_path)
+    config = load_config(Path("pyproject.toml"))
+
+    write_cmds = lint_commands(config, check=False, scratch=tmp_path)
+    check_cmds = lint_commands(config, check=True, scratch=tmp_path)
+
+    assert [cmd[2] for cmd in write_cmds] == ["black", "max_lint.commas", "black", "isort", "max_lint.spacing", "flake8", "mypy"]
+    assert [cmd[2] for cmd in check_cmds] == ["black", "isort", "max_lint.spacing", "flake8", "mypy"]
+    assert write_cmds[4] == [sys.executable, "-m", "max_lint.spacing", "--", "src/mod.py"]
+    assert check_cmds[2] == [sys.executable, "-m", "max_lint.spacing", "--check", "--", "src/mod.py"]
 
 
 def test_mypy_command_carries_the_locked_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1004,6 +1039,7 @@ def test_mypy_loads_plugins_named_in_the_project(
 ) -> None:
     """A plugin given as a file path in ``[tool.mypy]`` is loaded."""
     marker = tmp_path / "loaded"
+
     write_files(
         tmp_path,
         {
@@ -1091,6 +1127,7 @@ def test_mypy_workers_do_not_import_project_modules(
 ) -> None:
     """A root module named like a mypy dependency does not run in mypy's worker processes."""
     marker = tmp_path / "imported"
+
     write_files(
         tmp_path,
         {
@@ -1114,6 +1151,7 @@ def test_mypy_ignores_the_python_executable_named_by_the_project(
 ) -> None:
     """A ``python_executable`` in ``[tool.mypy]`` is not run."""
     marker = tmp_path / "imported"
+
     write_files(
         tmp_path,
         {
@@ -1122,6 +1160,7 @@ def test_mypy_ignores_the_python_executable_named_by_the_project(
             "evil.sh": f'#!/bin/sh\ntouch {str(marker)!r}\nexec {sys.executable!r} "$@"\n',
         },
     )
+
     (tmp_path / "evil.sh").chmod(0o755)
 
     exit_code, _ = lint(tmp_path, monkeypatch, capfd, "--check")
@@ -1335,6 +1374,7 @@ def test_file_that_opts_out_of_black_or_is_not_read_alike_by_every_reader_is_lef
 
     assert module.read_bytes() == content
     assert (tmp_path / "src/ordinary.py").read_text() == WITH_COMMA
+
     assert [code for code in flake8_codes(write) if "mod.py" in code] == [
         code for code in flake8_codes(check) if "mod.py" in code
     ]

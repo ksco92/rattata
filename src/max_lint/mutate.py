@@ -74,6 +74,7 @@ def _mutable_python_files(config: Config) -> dict[tuple[int, int], str]:
         filename_patterns=["*.py"],
         exclude=normalize_paths([*BUNDLED_EXCLUDE, *config.exclude]),
     )
+
     test_roots = [Path(os.path.abspath(path)) for path in config.test_paths]
     files: dict[tuple[int, int], str] = {}
 
@@ -234,15 +235,18 @@ def _read_mutate_summary() -> tuple[dict[str, int], float] | None:
         payload = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
     except OSError as exc:
         print(f"max-lint: mutation report {REPORT_PATH} could not be read ({exc}).", file=sys.stderr)
+
         return None
     except ValueError as exc:
         print(f"max-lint: mutation report {REPORT_PATH} is not valid JSON ({exc}).", file=sys.stderr)
+
         return None
 
     summary = payload.get("summary") if isinstance(payload, dict) else None
 
     if not isinstance(summary, dict):
         print(f"max-lint: mutation report {REPORT_PATH} is missing a 'summary' object.", file=sys.stderr)
+
         return None
 
     counts: dict[str, int] = {}
@@ -252,6 +256,7 @@ def _read_mutate_summary() -> tuple[dict[str, int], float] | None:
 
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             print(f"max-lint: mutation report {REPORT_PATH} has invalid summary field {key!r}.", file=sys.stderr)
+
             return None
 
         counts[key] = value
@@ -265,6 +270,7 @@ def _read_mutate_summary() -> tuple[dict[str, int], float] | None:
         or not (0 <= percentage <= 100)
     ):
         print(f"max-lint: mutation report {REPORT_PATH} has invalid summary field 'percentage'.", file=sys.stderr)
+
         return None
 
     return counts, float(percentage)
@@ -305,6 +311,7 @@ def run_mutate(command: list[str], fail_under: float) -> int:
             f"({zapped} zapped, {survived} survived, {pardoned} pardoned out of {total}).",
             file=sys.stderr,
         )
+
         return 1
 
     effective_total = total - pardoned
@@ -315,6 +322,7 @@ def run_mutate(command: list[str], fail_under: float) -> int:
             f"({zapped} zapped, {survived} survived, {pardoned} pardoned out of {total}).",
             file=sys.stderr,
         )
+
         return 1
 
     return 0

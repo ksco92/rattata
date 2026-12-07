@@ -1,4 +1,4 @@
-"""Build the add-trailing-comma, black, isort, flake8 and mypy commands that apply the bundled style."""
+"""Build the add-trailing-comma, black, isort, spacing, flake8 and mypy commands that apply the bundled style."""
 
 import contextlib
 import json
@@ -38,6 +38,7 @@ def python_files(config: Config) -> list[str]:
         filename_patterns=["*.py"],
         exclude=normalize_paths([*BUNDLED_EXCLUDE, *config.exclude]),
     )
+
     spellings: dict[tuple[int, int], str] = {}
 
     for path in found:
@@ -101,10 +102,10 @@ def per_file_ignores(config: Config, targets: list[str]) -> str:
 
 def lint_commands(config: Config, check: bool, scratch: Path) -> list[list[str]]:
     """
-    Return the lint commands in the order they run: black, add-trailing-comma and a quiet black in write mode, then isort, flake8 and mypy.
+    Return the lint commands in order: black, commas and quiet black in write mode, then isort, spacing, flake8 and mypy.
 
     :param config: project settings.
-    :param check: run black and isort in their check modes and leave out add-trailing-comma, so nothing is written.
+    :param check: run black, isort and spacing in check mode and leave out add-trailing-comma, so nothing is written.
     :param scratch: directory outside the project for the generated flake8 config, which carries the absolute test paths
         to the ``MXL`` rules; it must outlive the commands.
     :return: one argument list per tool, each run with the current interpreter.
@@ -118,14 +119,16 @@ def lint_commands(config: Config, check: bool, scratch: Path) -> list[list[str]]
     black = [sys.executable, "-m", "black", "--config", formatters]
     black += [f"--target-version={version}" for version in config.black_target_versions]
     isort = [sys.executable, "-m", "isort", "--settings-file", formatters, "--src", str(root / "src"), "--src", str(root)]
+    spacing = [sys.executable, "-m", "max_lint.spacing"]
 
     if check:
         black.append("--check")
         isort.append("--check-only")
+        spacing.append("--check")
 
     flake8 = [sys.executable, "-m", "flake8", "--config", str(STYLE / "flake8.ini"), "--append-config", str(generated)]
 
-    commands = [[*command, "--", *targets] for command in (black, isort, flake8)]
+    commands = [[*command, "--", *targets] for command in (black, isort, spacing, flake8)]
 
     if not check:
         commands[1:1] = [[sys.executable, "-m", "max_lint.commas", *targets], [*black, "--quiet", "--", *targets]]

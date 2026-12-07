@@ -272,12 +272,14 @@ def check_class_rules(node: ast.ClassDef) -> Iterator[tuple[int, int, str]]:
     :yields: ``(line, col, message)`` violation tuples for ``node``.
     """
     highest_rank = 0
+
     is_wrapper_candidate = (
         node.name.endswith(WRAPPER_SUFFIXES)
         and not node.decorator_list
         and not node.keywords
         and all(isinstance(base, ast.Name) and base.id == "object" for base in node.bases)
     )
+
     doc = docstring_node(node)
     method_count = 0
 
@@ -383,6 +385,7 @@ def check_constant_aliases(tree: ast.Module) -> Iterator[tuple[int, int, str]]:
             value = stmt.value
         elif isinstance(stmt, ast.AnnAssign):
             ann = stmt.annotation
+
             is_type_alias = (isinstance(ann, ast.Name) and ann.id == "TypeAlias") or (
                 isinstance(ann, ast.Attribute) and ann.attr == "TypeAlias"
             )
@@ -442,6 +445,7 @@ def check_json_loads_membership(
             continue
 
         func = comparator.func
+
         is_json_loads = (
             isinstance(func, ast.Attribute)
             and func.attr == "loads"
@@ -500,6 +504,7 @@ def check_vacuous_assert(node: ast.Assert) -> Iterator[tuple[int, int, str]]:
 
     if isinstance(test, ast.Constant) and test.value is True:
         yield node.lineno, node.col_offset, "MXL024 remove vacuous 'assert True'"
+
         return
 
     if (
