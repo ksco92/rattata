@@ -205,12 +205,8 @@ def find_violations(text: str, comment_cols: dict[int, int]) -> list[tuple[int, 
         if check_suite:
             violations.extend(_check_suite(stmts, lines, comment_cols))
 
-        children: list[tuple[list[ast.stmt], bool]] = []
-
         for stmt in stmts:
-            children.extend(_child_suites(stmt))
-
-        stack.extend(reversed(children))
+            stack.extend(_child_suites(stmt))
 
     violations.sort()
 
@@ -230,7 +226,7 @@ def _insert_blank_lines(text: str, mark: bytes, insert_at: set[int]) -> bytes:
 
     for line_no, line in enumerate(text.split("\n"), start=1):
         if line_no in insert_at:
-            rebuilt.append("\r" if line.endswith("\r") else "")
+            rebuilt.append("\r" if rebuilt[-1].endswith("\r") else "")
 
         rebuilt.append(line)
 
@@ -299,30 +295,25 @@ def main(argv: list[str]) -> int:
         if not violations:
             continue
 
-        if arguments.check:
-            for line_no, reason in violations:
-                print(f"{name}:{line_no}:1: MXL025 {reason}")
+        if not arguments.check:
+            fixed = _insert_blank_lines(text, mark, {line_no for line_no, _ in violations})
 
-            failed = True
-            continue
+            try:
+                safe = _inserts_only_blank_lines(raw, fixed) and ast.dump(ast.parse(fixed)) == ast.dump(ast.parse(raw))
+                stream = path.open("wb") if safe else None
+            except Exception:
+                stream = None
 
-        fixed = _insert_blank_lines(text, mark, {line_no for line_no, _ in violations})
+            if stream is not None:
+                with stream:
+                    stream.write(fixed)
 
-        try:
-            safe = _inserts_only_blank_lines(raw, fixed) and ast.dump(ast.parse(fixed)) == ast.dump(ast.parse(raw))
-            stream = path.open("wb") if safe else None
-        except Exception:
-            stream = None
+                continue
 
-        if stream is None:
-            for line_no, reason in violations:
-                print(f"{name}:{line_no}:1: MXL025 {reason}")
+        for line_no, reason in violations:
+            print(f"{name}:{line_no}:1: MXL025 {reason}")
 
-            failed = True
-            continue
-
-        with stream:
-            stream.write(fixed)
+        failed = True
 
     return 1 if failed else 0
 

@@ -178,6 +178,7 @@ def test_spacing_rules_report_and_fix(
         "def f() -> int:\n    x = 1\n\n    y = 2\n\n    return x + y\n",
         "def f() -> int:\n    x = 1; return x\n",
         "def f() -> int:\n    x = (\n        1\n    ); return x\n",
+        "def f() -> int:\n    x = 1\n\n    # return answer\n    return x\n",
     ],
     ids=[
         "module-top-level",
@@ -194,6 +195,7 @@ def test_spacing_rules_report_and_fix(
         "user-blank-lines-preserved",
         "same-line-semicolon",
         "multiline-same-line-semicolon",
+        "spaced-leading-comment",
     ],
 )
 def test_exemptions_and_clean_code_produce_no_violations(tmp_path: Path, source: str) -> None:
@@ -245,7 +247,6 @@ def test_exemptions_and_clean_code_produce_no_violations(tmp_path: Path, source:
     ],
 )
 def test_guard_clause_and_try_boundaries(tmp_path: Path, source: str, expected: str) -> None:
-    """Boundaries of guard-clause ladders and try/except inner suites follow spacing rules precisely."""
     target = tmp_path / "mod.py"
     target.write_text(source, encoding="utf-8")
 
@@ -311,14 +312,6 @@ def test_leading_comment_attachment(
     assert main(["--check", "--", str(target)]) == 0
 
 
-def test_leading_comment_already_preceded_by_blank_line_is_clean(tmp_path: Path) -> None:
-    """A leading comment block that already has a blank line above it triggers no violation."""
-    target = tmp_path / "mod.py"
-    target.write_text("def f() -> int:\n    x = 1\n\n    # return answer\n    return x\n", encoding="utf-8")
-
-    assert main(["--check", "--", str(target)]) == 0
-
-
 def test_inline_comment_on_multiline_token_end_is_not_pure_comment() -> None:
     """A comment on the closing line of a multi-line string token is excluded from pure-comment lines."""
     assert _tokenize_comments('s = """a\nb"""  # inline\n') == {}
@@ -353,11 +346,15 @@ def test_unicode_line_separators_do_not_desync_line_numbers(tmp_path: Path) -> N
             b"def f() -> int:\r\n    x = 1\r\n\r\n    return x\r\n",
         ),
         (
+            b"def f() -> int:\r\n    x = 1\r\n    return x",
+            b"def f() -> int:\r\n    x = 1\r\n\r\n    return x",
+        ),
+        (
             b'def f() -> str:\n    s = "# fmt: off"\n    return s\n',
             b'def f() -> str:\n    s = "# fmt: off"\n\n    return s\n',
         ),
     ],
-    ids=["utf8-alias", "utf8-bom", "crlf", "directive-in-string"],
+    ids=["utf8-alias", "utf8-bom", "crlf", "crlf-no-trailing-newline", "directive-in-string"],
 )
 def test_eligible_encodings_and_line_endings_are_preserved(tmp_path: Path, raw: bytes, expected: bytes) -> None:
     """UTF-8 aliases, BOMs, CRLF endings and directive-like strings are rewritten cleanly."""
