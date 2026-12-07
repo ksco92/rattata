@@ -4,6 +4,10 @@ What each release of max-lint changes in a project that uses it. The bundled sty
 
 ## Unreleased
 
+- Added blank-line spacing formatting and checking (`max_lint.spacing`, code `MXL025`) to `max-lint lint` (and bare `max-lint`) after `isort` and before `flake8`:
+  - Inserts missing blank lines before `return`, around `if`/`for`/`async for`/`while`/`with`/`async with` blocks, and around other multi-line statements inside function and compound statement suites, keeping leading `#` comments attached to their statement and never deleting existing blank lines.
+  - Exempts block headers, leading function docstrings, `try`/`except`/`else`/`finally` blocks, consecutive short `if ...: return` guard clauses (at most 2 lines), consecutive imports, and module/class bodies owned by `black` and `isort`.
+  - Write mode rewrites eligible UTF-8 files in place only when only empty lines are added and the syntax tree is unchanged; `--check` mode writes nothing and prints `path:line:1: MXL025 <reason>`. Files with a non-UTF-8 encoding declaration, bare `\r`, or `# fmt: off`/`# fmt: skip`/`# yapf: disable` are skipped in both modes.
 - Added `MXL013`–`MXL024` to the bundled `MXL` flake8 plugin:
   - `MXL013`: function or async function body exceeding 60 code lines outside `test-paths` (excluding blank lines, comment-only lines, docstrings, and nested `def`/`async def`/`class` definitions).
   - `MXL014`: `raise` whose first positional string or f-string trailing constant segment is non-empty and does not end with `.`.
