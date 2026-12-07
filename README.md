@@ -3,9 +3,15 @@
 [![ci](https://github.com/ksco92/rattata/actions/workflows/ci.yml/badge.svg)](https://github.com/ksco92/rattata/actions/workflows/ci.yml)
 [![PyPI version](https://img.shields.io/pypi/v/max-lint)](https://pypi.org/project/max-lint/)
 
-**One command that runs black, isort, flake8, mypy and pytest with a single shared configuration.** Every tool is pinned to an exact version.
+One command that runs black, isort, flake8, mypy and pytest with a single shared configuration.
 
-Status (December 2026): max-lint is published on PyPI. The `lint` command runs the formatters and linters with the bundled style, the `test` command runs pytest with branch coverage and a coverage floor, the `mutate` command runs mutation testing with pytest-gremlins, and a bare `max-lint` runs `lint` and `test`.
+Status (December 2026): max-lint is published on PyPI. Every tool is pinned to an exact version. The `lint` command runs the formatters and linters with the bundled style, the `test` command runs pytest with branch coverage and a coverage floor, the `mutate` command runs mutation testing with pytest-gremlins, and a bare `max-lint` runs `lint` and `test`.
+
+- Formatting: black and isort at line length 130, `add-trailing-comma`, and `MXL025` blank-line spacing.
+- Linting and docstrings: flake8, Sphinx `pydoclint`, `self: Self` / `cls: type[Self]`, and bundled rules `MXL001`–`MXL029`.
+- Types, tests and mutation: locked mypy flags including `disallow_untyped_defs` and `disallow_any_explicit`, pytest with network sockets disabled and a 95% branch coverage floor, and `max-lint mutate` with a default 100% floor.
+
+In CI, `uv run max-lint --check` runs all lint, type and test checks without rewriting files.
 
 ## Contents
 
@@ -233,10 +239,10 @@ The `[tool.max-lint]` table takes these keys and no others:
 | `coverage-source` | list of strings | no | Packages or directories to measure, as pytest-cov's `--cov` takes them; the test step needs at least one. |
 | `coverage-omit` | list of strings | no | Glob patterns of files to leave out of the measurement; one not starting with `*` is relative to `pyproject.toml`. |
 | `exclude` | list of strings | no | Extra flake8-style exclude patterns such as `"src/inventory/generated"`, removed from every lint step and `max-lint mutate` alike. |
-| `per-file-ignores` | table of glob to list of strings | no | Flake8 codes to ignore per file, such as `{ "src/inventory/legacy.py" = ["D103"] }`; a glob matches a file's path relative to `pyproject.toml`, and `*` also matches `/`, so `{ "*" = ["D103"] }` ignores `D103` in every file. |
+| `per-file-ignores` | table of glob to list of strings | no | Flake8 codes to ignore per file, such as `{ "src/inventory/legacy.py" = ["D103"] }`; applies (like `# noqa`) only to flake8 codes (`MXL001`–`MXL024` and third-party plugin codes), not `MXL025`–`MXL029` (see [Bundled style](#bundled-style)). A glob matches a file's path relative to `pyproject.toml`, and `*` also matches `/`, so `{ "*" = ["D103"] }` ignores `D103` in every file. |
 | `mutate-fail-under` | number | no | Minimum mutation score percentage required by `max-lint mutate`, from `0` to `100`; defaults to `100`. |
 
-Every path in `paths` and `test-paths` must exist; paths are relative to `pyproject.toml` and may point outside its directory. Ignored codes add up per file: `D104` and `F401` for every `__init__.py`, `D103`, `DOC101` and `DOC103` for every file under `test-paths`, and the codes of every `per-file-ignores` entry whose glob matches.
+Every path in `paths` and `test-paths` must exist; paths are relative to `pyproject.toml` and may point outside its directory. Ignored flake8 codes add up per file: `D104` and `F401` for every `__init__.py`, `D103`, `DOC101` and `DOC103` for every file under `test-paths`, and the codes of every `per-file-ignores` entry whose glob matches.
 
 ## Bundled style
 
@@ -244,10 +250,10 @@ The tools are add-trailing-comma, black, isort, flake8, mypy, pytest, pytest-cov
 
 - add-trailing-comma adds missing trailing commas in write mode; it has no settings, and no project file changes what it does.
 - black and isort use line length 130, and isort uses `profile = "black"`. black targets the Python versions allowed by `requires-python`.
-- Blank-line spacing (`MXL025`) inserts a blank line before `return`, before and after `if`/`for`/`async for`/`while`/`with`/`async with` blocks, and before and after other multi-line statements inside function and compound statement suites, without deleting existing blank lines. Leading `#` comments stay attached to their statement; block headers, leading function docstrings, `try`/`except`/`else`/`finally` blocks, consecutive short `if ...: return` guard clauses, consecutive imports, and module/class bodies are exempt.
-- flake8 selects `ANN401` and the bundled `MXL` plugin (`MXL001`–`MXL024`: deprecated `typing` imports, module docstrings over 10 lines, multi-exception `except`, silent broad `except: pass`, comment/docstring prose over 40%, bare `NotImplementedError()`, nesting past 4, documented absences, `TODO`/`FIXME`/`XXX`/`HACK` crumbs outside `test-paths`, `unittest`/test-class/`@patch`/sibling-test-import bans under `test-paths`, functions over 60 code lines outside `test-paths`, raised literal messages without a trailing period, out-of-order class methods, function docstring prose over 4 lines or exceeding a private helper's code lines, single-use one-statement module-level private helpers, module-level `UPPER_SNAKE` aliases, unvalidated `in json.loads(...)` checks, stateless `*Manager`/`*Helper`/`*Handler`/`*Service` classes, and `conftest` imports/`.time.sleep` patches/`:param:` on `def test_*`/vacuous assertions under `test-paths`) in addition to its defaults and ignores `E203` and `E501` (plus `D103`, `DOC101` and `DOC103` under `test-paths`). pydoclint checks Sphinx-style docstrings (including private functions) without argument types in the docstring and skips checking return and yield types.
+- `max_lint.spacing` (`MXL025`) runs after isort and before flake8. In write mode it inserts missing blank lines without deleting existing ones, keeps leading `#` comments attached to their statement, and keeps a rewrite only when it inserts empty lines and leaves the syntax tree unchanged; `--check` mode reports findings without modifying files.
+- flake8 selects `ANN401` and the bundled `MXL` rules (`MXL001`–`MXL024`, listed in the table below) in addition to its defaults and ignores `E203` and `E501` (plus `D103`, `DOC101` and `DOC103` under `test-paths`, and `D104` and `F401` in `__init__.py`). pydoclint checks Sphinx-style docstrings (including private functions) without argument types in the docstring and skips checking return and yield types.
 - Docstrings are parsed with the `raw` and `include` directives disabled, so flake8 reports each use as `RST299`.
-- Cross-file suite and lockfile checks (`MXL026`–`MXL029`, run by `max_lint.suite` after flake8 in both write and `--check` modes) report duplicate top-level `def test_*` / `async def test_*` names across `test-paths` (`MXL026`), duplicate top-level non-`test_` helpers with 5+ AST statements or 10+ non-blank body lines across distinct files under `test-paths` (`MXL027`), parametrize candidates under `test-paths` (3+ unparametrized `def test_*` / `async def test_*` functions in one file sharing constant-normalized body structure, or a `for`/`async for` over a literal list, tuple, or set of 2+ items containing `assert`, `MXL028`), and `pyproject.toml` `[project].version` vs `uv.lock` version drift for the PEP 503-normalized package name (`MXL029`, skipped when `uv.lock` is absent).
+- `max_lint.suite` (`MXL026`–`MXL029`) runs read-only after flake8 in both write and `--check` modes to check cross-file test-suite duplication under `test-paths` and `pyproject.toml` / `uv.lock` version alignment (listed in the table below).
 - mypy always runs with `disallow_untyped_defs`, `warn_redundant_casts`, `no_implicit_optional`, `disallow_any_unimported`, `disallow_any_generics`, `disallow_any_explicit` and `warn_return_any`.
 - Coverage is branch coverage with a floor of 95% compared to two decimals, the missing lines shown, and `pragma: no cover`, `if __name__ == .__main__.:` and `^\s*if (typing\.)?TYPE_CHECKING:` as the excluded lines.
 - pytest runs with `--import-mode=importlib`, and the current directory is importable, so a project that is not an installed package can import its own modules in its tests.
@@ -255,6 +261,42 @@ The tools are add-trailing-comma, black, isort, flake8, mypy, pytest, pytest-cov
 - `max-lint mutate` runs pytest-gremlins in parallel with `--gremlin-cache` (writing `.gremlins_cache/`, omitted when `--no-cache` is passed) and console and JSON reports (writing `coverage/gremlins/gremlins.json`), passing `--rootdir`, `--basetemp`, `--import-mode=importlib`, and `--disable-socket --allow-unix-socket`. Inline `# gremlin: pardon[<reason>] <justification>` pragmas suppress intentional equivalents and are excluded from the score denominator.
 
 Settings for these tools in the project (`[tool.black]`, `[tool.isort]`, `.flake8`, `setup.cfg`, `tox.ini`, `.isort.cfg`, `[tool.coverage.*]`, `.coveragerc` and `.coveragerc.toml`) have no effect. In `[tool.pytest-gremlins]`, `max-lint mutate` overrides `paths`, `exclude`, `report`, and parallel execution with its CLI flags, and enables `cache` via `--gremlin-cache` unless `--no-cache` omits that flag (so `[tool.pytest-gremlins]` `cache = true` still applies under `--no-cache`); other keys such as `workers`, `operators`, timeouts, and pardon limits still apply.
+
+### Bundled MXL rules
+
+`per-file-ignores` and `# noqa` apply only to flake8 codes (`MXL001`–`MXL024` and third-party flake8 codes). `MXL025` skips `exclude` patterns, `# fmt: off`, `# fmt: skip`, `# yapf: disable`, bare `\r`, and non-UTF-8 files. `MXL026`–`MXL028` honor `exclude` only, and `MXL029` runs whenever `uv.lock` exists beside `pyproject.toml`.
+
+| Code | Runner | Scope | Rule |
+| --- | --- | --- | --- |
+| `MXL001` | `flake8` | All files | Deprecated `from typing import ...` imports (`List`, `Dict`, `Optional`, `Union`, `Callable`, etc.); use builtin generics, PEP 604 unions, or `collections.abc`. |
+| `MXL002` | `flake8` | All files | Module docstring spanning more than 10 lines. |
+| `MXL003` | `flake8` | All files | Multi-exception `except (...)` tuple clauses; use separate single-exception clauses. |
+| `MXL004` | `flake8` | All files | Bare `except:` or `except Exception:` / `except BaseException:` whose body is only `pass` or `...`. |
+| `MXL005` | `flake8` | All files | Comment and docstring prose over 40% of non-blank lines (in files with 20+ non-blank lines). |
+| `MXL006` | `flake8` | All files | Bare `raise NotImplementedError` or `raise NotImplementedError()` without an explanatory message. |
+| `MXL007` | `flake8` | All files | Block nesting inside a function past 4 levels (`elif` chains flattened). |
+| `MXL008` | `flake8` | All files | Documented absences in docstrings or comments (`# Panics: never` or `:raises: none`/`nothing`/`never`). |
+| `MXL009` | `flake8` | Outside `test-paths` | `TODO`, `FIXME`, `XXX`, or `HACK` crumb comments. |
+| `MXL010` | `flake8` | `test-paths` only | Importing `unittest` (except `unittest.mock`) or defining `class Test*`; use pytest functions. |
+| `MXL011` | `flake8` | `test-paths` only | `@patch` function decorators (including `.object`, `.dict`, `.multiple`); use `with patch(...)`. |
+| `MXL012` | `flake8` | `test-paths` only | Importing sibling `test_*` modules. |
+| `MXL013` | `flake8` | Outside `test-paths` | Function or `async def` over 60 code lines (excluding blank lines, pure comments, docstring, and nested definitions). |
+| `MXL014` | `flake8` | All files | Raised exception string literal (or trailing f-string literal segment) without a trailing `.`. |
+| `MXL015` | `flake8` | All files | Class methods out of order (expected dunder, public, then `_private`). |
+| `MXL016` | `flake8` | All files | Function docstring prose over 4 lines, or `_private` helper docstring prose exceeding its code body lines. |
+| `MXL017` | `flake8` | All files | Undecorated module-level one-statement `_private` helper used at most once in the module. |
+| `MXL018` | `flake8` | All files | Module-level `UPPER_SNAKE = OTHER_UPPER_SNAKE` bare alias (outside `__all__` and `TypeAlias`). |
+| `MXL019` | `flake8` | All files | Direct `in` / `not in` check on `json.loads(...)` without `isinstance(..., dict)` first. |
+| `MXL020` | `flake8` | `test-paths` only | Importing `conftest`; use a fixture or support module. |
+| `MXL021` | `flake8` | `test-paths` only | Patching `"<module>.time.sleep"` via `patch`, `mock.patch`, or `unittest.mock.patch`; patch the module's `time` attribute. |
+| `MXL022` | `flake8` | `test-paths` only | `:param` field inside a `def test_*` or `async def test_*` docstring. |
+| `MXL023` | `flake8` | All files | Stateless `*Manager`/`*Helper`/`*Handler`/`*Service` class (no `__init__`, attributes, decorators, or non-`object` bases) with 1–2 methods. |
+| `MXL024` | `flake8` | `test-paths` only | Vacuous `assert True` or `assert X == X` / `assert X is X` assertion. |
+| `MXL025` | `max_lint.spacing` | All files (inside function and compound suites; skips `# fmt: off`/`# fmt: skip`/`# yapf: disable`, bare `\r`, non-UTF-8) | Blank line required before `return`, before and after `if`/`for`/`async for`/`while`/`with`/`async with` blocks, and before and after multi-line statements (exempts block headers, leading function docstrings, `try`/`except`/`else`/`finally`, consecutive `<= 2`-line `if ...: return` guards, consecutive imports, and module/class bodies). |
+| `MXL026` | `max_lint.suite` | `test-paths` only | Duplicate top-level `def test_*` or `async def test_*` names across `test-paths` (or within one file). |
+| `MXL027` | `max_lint.suite` | `test-paths` only | Duplicate top-level non-`test_` (non-dunder) helper with 5+ AST statements or 10+ non-blank body lines (excluding docstring) across 2+ files, matched by identifier/literal-normalized AST. |
+| `MXL028` | `max_lint.suite` | `test-paths` only | Parametrize candidates: 3+ unparametrized top-level `def test_*` / `async def test_*` functions in one file with identical constant-normalized body AST, or a `for`/`async for` over a literal list, tuple, or set of 2+ items containing `assert`. |
+| `MXL029` | `max_lint.suite` | `pyproject.toml` + `uv.lock` (skipped when `uv.lock` is absent) | `pyproject.toml` `[project].version` mismatch against the matching PEP 503-normalized `[project].name` `[[package]]` entry in `uv.lock`. |
 
 ## Project mypy and pytest settings
 
@@ -271,7 +313,7 @@ A library without type information gets a stub package in the project's dev depe
 
 - `max-lint` runs the lint steps, then the test step; `max-lint --check` does the same with black, isort and blank-line spacing in their check modes.
 - `max-lint lint` formats with black, adds missing trailing commas with add-trailing-comma, formats with black again and with isort, inserts missing blank-line spacing, then runs flake8, suite checks (`MXL026`–`MXL029`) and mypy; `max-lint lint --check` rewrites no files, skips add-trailing-comma, checks blank-line spacing (`MXL025`), reports missing commas through flake8, and then runs the suite checks and mypy.
-- `max-lint test` runs pytest with coverage.
+- `max-lint test` runs pytest over configured `test-paths` with branch coverage and takes no positional paths or extra pytest flags.
 - `max-lint mutate [paths...] [--diff <ref>] [--tests <path>...] [--fail-under <score>] [--no-cache]` runs mutation testing over `paths` (or changed mutable Python files under `paths` against `<ref>`, or positional `paths`), using `test-paths` (or repeatable `--tests`), enforcing `mutate-fail-under` (or `--fail-under`) and zero errors or timeouts.
 - `max-lint --help` prints the available commands and `max-lint --version` the installed version.
 
