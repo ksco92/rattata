@@ -9,7 +9,6 @@ import subprocess
 import sys
 import time
 import tokenize
-from collections.abc import Iterator
 from importlib.metadata import version as package_version
 from pathlib import Path
 from unittest import mock
@@ -763,23 +762,15 @@ def test_mxl017_single_use_one_statement_helpers(source: str, expected: list[tup
     assert _run_plugin(source) == expected
 
 
-def test_mxl017_many_helpers_runs_in_linear_time(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_mxl017_many_helpers_runs_in_linear_time() -> None:
     many_helpers = "".join(f"def _h{i}() -> int:\n    return {i}\n\n" for i in range(500))
     tree = ast.parse(many_helpers)
-    orig_iter = ast.iter_child_nodes
-    calls = 0
 
-    def _counting_iter(node: ast.AST) -> Iterator[ast.AST]:
-        nonlocal calls
-        calls += 1
-
-        return orig_iter(node)
-
-    monkeypatch.setattr(ast, "iter_child_nodes", _counting_iter)
-    violations = list(check_single_use_helpers(tree))
+    with mock.patch.object(ast, "iter_child_nodes", wraps=ast.iter_child_nodes) as iter_spy:
+        violations = list(check_single_use_helpers(tree))
 
     assert len(violations) == 500
-    assert calls < 15_000
+    assert iter_spy.call_count < 15_000
 
 
 @pytest.mark.parametrize(
