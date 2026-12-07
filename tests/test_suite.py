@@ -497,7 +497,7 @@ def test_hostile_unparseable_and_deeply_nested_inputs_are_skipped_safely(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Malformed, non-regular, encoding-error, deep AST, and memory-error inputs never crash ``max_lint.suite``."""
+    """Malformed, non-regular, encoding-error, and deep AST inputs never crash ``max_lint.suite``."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "dir.py").mkdir()
     (tmp_path / "dangling.py").symlink_to("nowhere.py")
