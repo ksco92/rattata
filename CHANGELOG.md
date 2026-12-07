@@ -2,6 +2,20 @@
 
 What each release of max-lint changes in a project that uses it. The bundled style and the tool versions are part of the package, so a release can add findings or rewrite files; read every section between the version a project has and the one it moves to.
 
+## Unreleased
+
+- Added `MXL013`–`MXL024` to the bundled `MXL` flake8 plugin:
+  - `MXL013`: function or async function body exceeding 60 code lines outside `test-paths` (excluding blank lines, comment-only lines, docstrings, and nested `def`/`async def`/`class` definitions).
+  - `MXL014`: `raise` whose first positional string or f-string trailing constant segment is non-empty and does not end with `.`.
+  - `MXL015`: class methods not ordered dunder, public, then `_private`.
+  - `MXL016`: function or method docstring prose exceeding 4 lines, or a private helper's docstring prose exceeding its code body lines.
+  - `MXL017`: undecorated module-level one-statement private helper used at most once in the module.
+  - `MXL018`: module-level `UPPER_SNAKE = OTHER_UPPER_SNAKE` alias outside `__all__` and `TypeAlias` annotations.
+  - `MXL019`: direct `in` / `not in` test against `json.loads(...)` (or `loads(...)` imported from `json`) without checking `isinstance(..., dict)` first.
+  - `MXL023`: stateless `*Manager`, `*Helper`, `*Handler`, or `*Service` class with no `__init__`, no class attributes, no decorators, no bases other than `object`, and 1–2 methods.
+  - Under `test-paths` only: `MXL020` for importing `conftest`, `MXL021` for patching `<module>.time.sleep`, `MXL022` for `:param:` fields in `def test_*` docstrings, and `MXL024` for vacuous assertions (`assert True`, `assert X == X`, `assert X is X`).
+- Files under `test-paths` now automatically ignore `D103`, `DOC101`, and `DOC103` so test functions may omit docstrings and never document fixtures with `:param:` lines.
+
 ## 0.14.0 (2026-12-05)
 
 - Added the `max-lint mutate` command powered by `pytest-gremlins==1.15.1` (`max-lint mutate [paths...] [--diff <ref>] [--tests <path>...] [--fail-under <score>] [--no-cache]`). Bare `max-lint` and `max-lint test` are unchanged and do not run mutation testing.

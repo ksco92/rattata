@@ -1,5 +1,6 @@
 """Tests for loading the [tool.max-lint] table."""
 
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
@@ -24,11 +25,7 @@ def write_pyproject(root: Path, text: str) -> Path:
 
 
 def test_load_config_reads_every_key(tmp_path: Path) -> None:
-    """
-    A path may point outside the project directory.
-
-    :param tmp_path: Directory holding the project and a shared directory beside it.
-    """
+    """A path may point outside the project directory."""
     (tmp_path / "shared").mkdir()
     project = tmp_path / "project"
     project.mkdir()
@@ -62,14 +59,12 @@ mutate-fail-under = 85.5
 
 
 def test_load_config_defaults_optional_keys(tmp_path: Path) -> None:
-    """
-    Without requires-python black gets no target version.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    """
+    """Without requires-python black gets no target version."""
     pyproject = write_pyproject(tmp_path, '[tool.max-lint]\npaths = ["src"]\n')
 
-    assert load_config(pyproject) == Config(
+    config = load_config(pyproject)
+
+    assert config == Config(
         paths=["src"],
         test_paths=[],
         exclude=[],
@@ -80,13 +75,12 @@ def test_load_config_defaults_optional_keys(tmp_path: Path) -> None:
         mutate_fail_under=100.0,
     )
 
+    with pytest.raises(FrozenInstanceError):
+        setattr(config, "paths", [])
+
 
 def test_load_config_without_pyproject_names_the_file(tmp_path: Path) -> None:
-    """
-    Point at a directory with no pyproject.toml.
-
-    :param tmp_path: Directory that holds no ``pyproject.toml``.
-    """
+    """Point at a directory with no pyproject.toml."""
     with pytest.raises(ConfigError, match="pyproject.toml not found"):
         load_config(tmp_path / "pyproject.toml")
 
@@ -174,13 +168,7 @@ def test_load_config_without_pyproject_names_the_file(tmp_path: Path) -> None:
     ],
 )
 def test_load_config_rejects_invalid_settings(tmp_path: Path, text: str, message: str) -> None:
-    """
-    Each message names the offending key or table.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param text: Contents of the ``pyproject.toml`` under test.
-    :param message: Pattern the error message must match.
-    """
+    """Each message names the offending key or table."""
     pyproject = write_pyproject(tmp_path, text)
 
     with pytest.raises(ConfigError, match=message):
@@ -193,13 +181,7 @@ def test_load_config_rejects_invalid_settings(tmp_path: Path, text: str, message
     ids=["zero", "hundred", "fraction"],
 )
 def test_load_config_accepts_mutate_fail_under_boundaries(tmp_path: Path, raw: str, expected: float) -> None:
-    """
-    ``mutate-fail-under`` accepts 0, 100, and fractional values as floats.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param raw: TOML literal value under test.
-    :param expected: Expected float stored on ``Config``.
-    """
+    """``mutate-fail-under`` accepts 0, 100, and fractional values as floats."""
     pyproject = write_pyproject(tmp_path, f'[tool.max-lint]\npaths = ["src"]\nmutate-fail-under = {raw}\n')
 
     assert load_config(pyproject).mutate_fail_under == expected
@@ -244,14 +226,7 @@ def test_load_config_accepts_mutate_fail_under_boundaries(tmp_path: Path, raw: s
     ids=["table", "override-list", "override-after-table"],
 )
 def test_load_config_rejects_locked_mypy_keys(tmp_path: Path, key: str, text: str, place: str) -> None:
-    """
-    A locked mypy key, in any spelling mypy accepts, is rejected with the key and where it was set.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param key: Locked mypy key the project sets.
-    :param text: Settings template the key is formatted into.
-    :param place: Pattern for where the message says the key is set.
-    """
+    """A locked mypy key, in any spelling mypy accepts, is rejected with the key and where it was set."""
     pyproject = write_pyproject(tmp_path, '[tool.max-lint]\npaths = ["src"]\n\n' + text.format(key=key))
 
     with pytest.raises(ConfigError, match=f"'{key}' is set in {place}, but max-lint fixes it"):
@@ -267,12 +242,7 @@ def test_load_config_rejects_locked_mypy_keys(tmp_path: Path, key: str, text: st
     ],
 )
 def test_load_config_rejects_malformed_mypy_tables(tmp_path: Path, text: str) -> None:
-    """
-    A mypy table or overrides list of the wrong type is a configuration error.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param text: Contents of the ``pyproject.toml`` with the malformed table.
-    """
+    """A mypy table or overrides list of the wrong type is a configuration error."""
     pyproject = write_pyproject(tmp_path, text)
 
     with pytest.raises(ConfigError, match=r"'mypy' in \[tool\] must be a table and its 'overrides' a list of tables"):

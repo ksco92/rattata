@@ -75,13 +75,7 @@ def test_mutate_passes_and_writes_cache_and_report(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A fully killed suite exits 0, caches verdicts, and writes ``gremlins.json``.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """A fully killed suite exits 0, caches verdicts, and writes ``gremlins.json``."""
     assert run_max_lint(tmp_path, BASE_FILES, monkeypatch, capfd, "mutate")[0] == 0
     assert (tmp_path / ".gremlins_cache").is_dir()
     assert (tmp_path / REPORT_PATH).is_file()
@@ -92,13 +86,7 @@ def test_top_level_check_with_mutate_runs_mutate(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    ``max-lint --check mutate`` accepts ``--check`` without effect like ``max-lint --check test``.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """``max-lint --check mutate`` accepts ``--check`` without effect like ``max-lint --check test``."""
     assert run_max_lint(tmp_path, BASE_FILES, monkeypatch, capfd, "--check", "mutate")[0] == 0
 
 
@@ -107,13 +95,7 @@ def test_mutate_fails_at_default_floor_when_mutant_survives(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A surviving mutant fails at the default 100% floor with a summary diagnostic.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """A surviving mutant fails at the default 100% floor with a summary diagnostic."""
     files = {**BASE_FILES, "tests/test_pkg.py": WEAK_AND_TEST}
 
     exit_code, output = run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate")
@@ -140,16 +122,7 @@ def test_mutate_fail_under_boundaries_and_cli_override(
     cli_args: list[str],
     expected_code: int,
 ) -> None:
-    """
-    Both ``mutate-fail-under`` and ``--fail-under`` enforce exact score boundaries, with CLI overriding config.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    :param toml_floor: Value of ``mutate-fail-under`` in ``pyproject.toml``.
-    :param cli_args: Extra CLI arguments passed after ``mutate``.
-    :param expected_code: Expected exit status.
-    """
+    """Both ``mutate-fail-under`` and ``--fail-under`` enforce exact score boundaries, with CLI overriding config."""
     pyproject = BASE_PYPROJECT.replace('test-paths = ["tests"]', f'test-paths = ["tests"]\nmutate-fail-under = {toml_floor}')
     files = {"pyproject.toml": pyproject, "src/pkg/__init__.py": AND_MODULE, "tests/test_pkg.py": WEAK_AND_TEST}
 
@@ -176,15 +149,7 @@ def test_mutate_pardoned_gremlins_pass_at_default_floor(
     module_text: str,
     test_text: str,
 ) -> None:
-    """
-    Inline ``# gremlin: pardon[...]`` comments pass at floor 100 even when all mutants are pardoned.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    :param module_text: Source module containing pardoned mutants.
-    :param test_text: Test module covering any non-pardoned mutants.
-    """
+    """Inline ``# gremlin: pardon[...]`` comments pass at floor 100 even when all mutants are pardoned."""
     files = {**BASE_FILES, "src/pkg/__init__.py": module_text, "tests/test_pkg.py": test_text}
 
     assert run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate")[0] == 0
@@ -195,13 +160,7 @@ def test_mutate_no_cache_omits_cache_flag_and_directory(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    ``--no-cache`` omits ``--gremlin-cache`` and creates no ``.gremlins_cache`` directory.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """``--no-cache`` omits ``--gremlin-cache`` and creates no ``.gremlins_cache`` directory."""
     assert run_max_lint(tmp_path, BASE_FILES, monkeypatch, capfd, "mutate", "--no-cache")[0] == 0
     assert not (tmp_path / ".gremlins_cache").exists()
 
@@ -211,13 +170,7 @@ def test_mutate_positional_paths_mutates_only_named_targets(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Positional ``paths`` mutate only the named files or directories and ignore untouched siblings.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """Positional ``paths`` mutate only the named files or directories and ignore untouched siblings."""
     files = {**BASE_FILES, "src/pkg/untested.py": AND_MODULE}
 
     assert run_max_lint(tmp_path, files, monkeypatch, capfd, "mutate", "src/pkg/__init__.py")[0] == 0
@@ -228,13 +181,7 @@ def test_mutate_tests_flag_overrides_config_test_paths(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Repeatable ``--tests`` overrides ``test-paths`` and works when ``test-paths`` is omitted.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """Repeatable ``--tests`` overrides ``test-paths`` and works when ``test-paths`` is omitted."""
     files = {
         "pyproject.toml": '[tool.max-lint]\npaths = ["src"]\n\n[tool.pytest.ini_options]\npythonpath = ["src"]\n',
         "src/pkg/__init__.py": AND_MODULE,
@@ -263,13 +210,7 @@ def test_mutate_respects_config_and_bundled_excludes(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Untested files under ``exclude`` or ``BUNDLED_EXCLUDE`` are skipped during mutation.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """Untested files under ``exclude`` or ``BUNDLED_EXCLUDE`` are skipped during mutation."""
     pyproject = (
         '[tool.max-lint]\npaths = ["src"]\ntest-paths = ["tests"]\n'
         'exclude = ["src/pkg/generated", "src/pkg/vendored/*"]\n'
@@ -292,13 +233,7 @@ def test_mutate_excludes_test_paths_without_hiding_matching_source_subdirs(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    With ``paths = ["."]`` and ``test-paths = ["tests"]``, ``tests/helpers.py`` is excluded while ``src/pkg/tests/factories.py`` is mutated.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """With ``paths = ["."]`` and ``test-paths = ["tests"]``, ``tests/helpers.py`` is excluded while ``src/pkg/tests/factories.py`` is mutated."""
     files = {
         "pyproject.toml": '[tool.max-lint]\npaths = ["."]\ntest-paths = ["tests"]\n\n[tool.pytest.ini_options]\npythonpath = ["src"]\n',
         "src/pkg/__init__.py": '"""Package."""\n',
@@ -320,13 +255,7 @@ def test_mutate_pins_rootdir_when_parent_directory_holds_pytest_ini(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Passing ``--rootdir`` keeps ``gremlins.json`` in the project directory even when a parent directory holds ``pytest.ini``.
-
-    :param tmp_path: Directory holding a parent ``pytest.ini`` and a child project directory.
-    :param monkeypatch: Changes working directory to the child project.
-    :param capfd: Captures tool output.
-    """
+    """Passing ``--rootdir`` keeps ``gremlins.json`` in the project directory even when a parent directory holds ``pytest.ini``."""
     (tmp_path / "pytest.ini").write_text("[pytest]\npythonpath = project/src\n")
     project = tmp_path / "project"
     files = {
@@ -347,13 +276,7 @@ def test_mutate_zero_gremlins_exits_zero(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A target with no mutable AST nodes exits 0 when zero errors and timeouts occur.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """A target with no mutable AST nodes exits 0 when zero errors and timeouts occur."""
     files = {
         "pyproject.toml": BASE_PYPROJECT,
         "src/pkg/__init__.py": '"""Docstring only."""\n',
@@ -427,18 +350,7 @@ def test_mutate_diff_resolves_changed_mutable_files(
     updated_files: dict[str, str],
     expected_target: str,
 ) -> None:
-    """
-    ``--diff HEAD`` resolves changed files under ``paths`` from git root across subdirectories, ``diff.relative``, and non-ASCII names.
-
-    :param tmp_path: Git repository root directory.
-    :param monkeypatch: Changes working directory to the project directory.
-    :param capfd: Captures tool output.
-    :param subdir: Subdirectory relative to ``tmp_path`` holding ``pyproject.toml``.
-    :param initial_files: Initial committed repository files.
-    :param git_config: Git configuration entries applied before running ``max-lint``.
-    :param updated_files: Modified files written under the project directory before running ``--diff HEAD``.
-    :param expected_target: Single file path relative to the project directory expected in ``gremlins.json``.
-    """
+    """``--diff HEAD`` resolves changed files under ``paths`` from git root across subdirectories, ``diff.relative``, and non-ASCII names."""
     _init_git_repo(tmp_path, initial_files)
 
     for key, value in git_config.items():
@@ -457,13 +369,7 @@ def test_mutate_diff_with_no_changed_mutable_python_files_exits_zero_without_pyt
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Non-Python, excluded, and test-path changes under ``--diff`` print one line and skip pytest.
-
-    :param tmp_path: Project directory with a real git repository.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """Non-Python, excluded, and test-path changes under ``--diff`` print one line and skip pytest."""
     pyproject = (
         '[tool.max-lint]\npaths = ["."]\ntest-paths = ["tests"]\nexclude = ["generated"]\n'
         '\n[tool.pytest.ini_options]\npythonpath = ["."]\n'
@@ -496,13 +402,7 @@ def test_bare_and_test_commands_never_run_mutation_testing(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Bare ``max-lint``, ``max-lint lint``, and ``max-lint test`` never invoke mutation testing.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures tool output.
-    """
+    """Bare ``max-lint``, ``max-lint lint``, and ``max-lint test`` never invoke mutation testing."""
     pyproject = BASE_PYPROJECT.replace('test-paths = ["tests"]', 'test-paths = ["tests"]\ncoverage-source = ["src/pkg"]')
     files = {**BASE_FILES, "pyproject.toml": pyproject}
 
@@ -534,8 +434,47 @@ def test_bare_and_test_commands_never_run_mutation_testing(
             1,
             "1 survived",
         ),
+        (
+            {"total": 200, "zapped": 199, "survived": 1, "timeout": 0, "error": 0, "pardoned": 0, "percentage": 99.5},
+            99.0,
+            0,
+            "",
+        ),
+        (
+            {"total": 0, "zapped": 0, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": 0.0},
+            100.0,
+            0,
+            "",
+        ),
+        (
+            {"total": 1, "zapped": 0, "survived": 0, "timeout": 0, "error": 0, "pardoned": 1, "percentage": 0.0},
+            100.0,
+            0,
+            "",
+        ),
+        (
+            {"total": 2, "zapped": 0, "survived": 1, "timeout": 0, "error": 0, "pardoned": 1, "percentage": 0.0},
+            100.0,
+            1,
+            "1 survived",
+        ),
+        (
+            {"total": 1, "zapped": 0, "survived": 1, "timeout": 0, "error": 0, "pardoned": 0, "percentage": 0.0},
+            0.0,
+            0,
+            "",
+        ),
     ],
-    ids=["error-ignores-floor", "timeout-ignores-floor", "survived-at-100"],
+    ids=[
+        "error-ignores-floor",
+        "timeout-ignores-floor",
+        "survived-at-100",
+        "survived-above-lower-floor",
+        "zero-total",
+        "all-pardoned",
+        "single-effective-survived",
+        "zero-percent-at-zero-floor",
+    ],
 )
 def test_run_mutate_enforces_errors_timeouts_and_survivors(
     tmp_path: Path,
@@ -546,17 +485,7 @@ def test_run_mutate_enforces_errors_timeouts_and_survivors(
     expected_code: int,
     err_fragment: str,
 ) -> None:
-    """
-    Errors, timeouts, and any survivor at floor 100 fail regardless of ``percentage``.
-
-    :param tmp_path: Project directory holding ``coverage/gremlins/gremlins.json``.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capsys: Captures stderr diagnostics.
-    :param summary: Summary dictionary written to ``gremlins.json``.
-    :param fail_under: Mutation score floor passed to ``run_mutate``.
-    :param expected_code: Expected return code.
-    :param err_fragment: Expected substring in stderr.
-    """
+    """Errors, timeouts, and any survivor at floor 100 fail regardless of ``percentage``."""
     report = tmp_path / REPORT_PATH
     report.parent.mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
@@ -584,6 +513,17 @@ def test_run_mutate_enforces_errors_timeouts_and_survivors(
         (0, "{bad json", "is not valid JSON"),
         (0, "[1, 2]", "missing a 'summary' object"),
         (0, '{"summary": {"total": true}}', "invalid summary field 'total'"),
+        (0, '{"summary": {"total": -1}}', "invalid summary field 'total'"),
+        (
+            0,
+            '{"summary": {"total": 1, "zapped": 1, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": -0.1}}',
+            "invalid summary field 'percentage'",
+        ),
+        (
+            0,
+            '{"summary": {"total": 1, "zapped": 1, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": 100.1}}',
+            "invalid summary field 'percentage'",
+        ),
         (
             0,
             '{"summary": {"total": 1, "zapped": 1, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": NaN}}',
@@ -601,6 +541,9 @@ def test_run_mutate_enforces_errors_timeouts_and_survivors(
         "invalid-json",
         "non-dict-payload",
         "bool-count",
+        "negative-count",
+        "negative-percentage",
+        "over-100-percentage",
         "nan-percentage",
         "oversized-int-percentage",
     ],
@@ -613,16 +556,7 @@ def test_run_mutate_handles_pytest_and_report_failures(
     report_content: str | None,
     err_fragment: str,
 ) -> None:
-    """
-    Stale reports are unlinked before pytest runs, and missing or malformed JSON exits 1.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capsys: Captures stderr diagnostics.
-    :param returncode: Return code from the mocked pytest process.
-    :param report_content: Report text written during the run, or ``None`` to write nothing.
-    :param err_fragment: Expected substring on stderr.
-    """
+    """Stale reports are unlinked before pytest runs, and missing or malformed JSON exits 1."""
     report = tmp_path / REPORT_PATH
     report.parent.mkdir(parents=True)
     report.write_text(
@@ -636,9 +570,10 @@ def test_run_mutate_handles_pytest_and_report_failures(
 
         return MagicMock(returncode=returncode)
 
-    with patch("max_lint.mutate.subprocess.run", side_effect=_fake_run):
+    with patch("max_lint.mutate.subprocess.run", side_effect=_fake_run) as mocked_run:
         code = run_mutate(["pytest"], 100.0)
 
+    assert mocked_run.call_args.kwargs["check"] is False
     assert code == 1
     assert not (report_content is None and report.exists())
     assert err_fragment in capsys.readouterr().err
@@ -691,16 +626,7 @@ def test_mutate_configuration_errors_exit_two(
     extra_files: dict[str, str],
     err_fragment: str,
 ) -> None:
-    """
-    Invalid CLI flags, target paths, test paths, and git refs exit 2 with a one-line message.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    :param capfd: Captures output.
-    :param args: CLI arguments passed to ``main``.
-    :param extra_files: Files overriding ``BASE_FILES``.
-    :param err_fragment: Substring expected in output.
-    """
+    """Invalid CLI flags, target paths, test paths, and git refs exit 2 with a one-line message."""
     exit_code, output = run_max_lint(tmp_path, {**BASE_FILES, **extra_files}, monkeypatch, capfd, *args)
 
     assert exit_code == 2
@@ -709,12 +635,7 @@ def test_mutate_configuration_errors_exit_two(
 
 
 def test_mutate_diff_edge_cases_and_exclude_patterns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    Cover ``--diff`` stat deduplication, comma guard, git launch failure, and exclude pattern normalization.
-
-    :param tmp_path: Project directory under test.
-    :param monkeypatch: Changes working directory to ``tmp_path``.
-    """
+    """Cover ``--diff`` stat deduplication, comma guard, git launch failure, and exclude pattern normalization."""
     write_files(tmp_path, {**BASE_FILES, "src/pkg/a,b.py": AND_MODULE})
     os.link(tmp_path / "src/pkg/__init__.py", tmp_path / "src/pkg/hardlink.py")
     monkeypatch.chdir(tmp_path)
@@ -722,6 +643,19 @@ def test_mutate_diff_edge_cases_and_exclude_patterns(tmp_path: Path, monkeypatch
     with patch("max_lint.mutate.subprocess.run", side_effect=FileNotFoundError("git")):
         with pytest.raises(ConfigError, match="could not run"):
             mutate_command(Config(["src"], ["tests"], [], [], [], {}, []), tmp_path, diff="HEAD")
+
+    with patch("max_lint.mutate.subprocess.run", return_value=MagicMock(returncode=2, stderr="  ")):
+        with pytest.raises(ConfigError, match="git exited with status 2"):
+            mutate_command(Config(["src"], ["tests"], [], [], [], {}, []), tmp_path, diff="HEAD")
+
+    with patch(
+        "max_lint.mutate.subprocess.run",
+        side_effect=[MagicMock(returncode=0, stdout=f"{tmp_path}\n"), MagicMock(returncode=0, stdout="")],
+    ):
+        assert mutate_command(Config(["src"], ["tests"], [], [], [], {}, []), tmp_path, diff="HEAD") == []
+
+    default_cmd = mutate_command(Config(["src"], ["tests"], [], [], [], {}, []), tmp_path)
+    assert "--gremlin-cache" in default_cmd
 
     with patch(
         "max_lint.mutate.subprocess.run",

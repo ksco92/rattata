@@ -27,13 +27,7 @@ if sys.platform != "win32":
     ids=["utf8-alias", "not-utf8", "crlf", "bare-cr", "declared-latin-1", "comma-removed", "black-directive"],
 )
 def test_comma_step_writes_only_rewrites_that_insert_commas(tmp_path: Path, source: bytes, expected: bytes) -> None:
-    """
-    Each outcome of the step on one file.
-
-    :param tmp_path: Directory holding the file the step runs on.
-    :param source: Bytes of the file before the step.
-    :param expected: Bytes of the file after the step.
-    """
+    """Each outcome of the comma step on a single file."""
     target = tmp_path / "mod.py"
     target.write_bytes(source)
 
@@ -54,24 +48,13 @@ def test_comma_step_writes_only_rewrites_that_insert_commas(tmp_path: Path, sour
     ],
 )
 def test_inserts_only_commas(raw: bytes, fixed: bytes, accepted: bool) -> None:
-    """
-    A rewrite is accepted only when it is the file with commas inserted, whitespace aside.
-
-    :param raw: Bytes of the file.
-    :param fixed: Bytes of the rewrite.
-    :param accepted: Whether the rewrite only inserts commas.
-    """
+    """A rewrite is accepted only when it is the file with commas inserted, whitespace aside."""
     assert _inserts_only_commas(raw, fixed) is accepted
 
 
 @pytest.mark.parametrize("warnings", [None, "error"])
 def test_comma_step_prints_nothing_for_a_file_that_warns(tmp_path: Path, warnings: str | None) -> None:
-    """
-    A file with an invalid escape sequence gains its comma and the step writes nothing to stderr.
-
-    :param tmp_path: Directory holding the file the step runs on.
-    :param warnings: Value of ``PYTHONWARNINGS`` for the step, or none.
-    """
+    """A file with an invalid escape sequence gains its comma and the step writes nothing to stderr."""
     target = tmp_path / "mod.py"
     target.write_bytes(b'X = "\\d"\nY = [\n    1,\n    2\n]\n')
     environment = {key: value for key, value in os.environ.items() if key != "PYTHONWARNINGS"}
@@ -90,11 +73,7 @@ def test_comma_step_prints_nothing_for_a_file_that_warns(tmp_path: Path, warning
 
 @pytest.mark.skipif(sys.platform == "win32", reason="file-size limits need the POSIX resource module")
 def test_comma_step_stops_with_the_error_when_a_write_fails(tmp_path: Path) -> None:
-    """
-    A write cut short by a file-size limit ends the step with a non-zero exit and the error on stderr.
-
-    :param tmp_path: Directory holding the file the step runs on.
-    """
+    """A write cut short by a file-size limit ends the step with a non-zero exit and the error on stderr."""
     target = tmp_path / "mod.py"
     target.write_bytes(b"x = [\n    1,\n    2\n]\n")
 

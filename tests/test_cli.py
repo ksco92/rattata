@@ -16,13 +16,7 @@ def test_main_without_arguments_needs_a_max_lint_table(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Running with no arguments runs the lint and test steps, which need ``[tool.max-lint]``.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capsys: Captures what max-lint prints.
-    """
+    """Running with no arguments runs the lint and test steps, which need ``[tool.max-lint]``."""
     (tmp_path / "pyproject.toml").write_text("")
     monkeypatch.chdir(tmp_path)
 
@@ -31,11 +25,7 @@ def test_main_without_arguments_needs_a_max_lint_table(
 
 
 def test_version_flag_prints_installed_version(capsys: pytest.CaptureFixture[str]) -> None:
-    """
-    ``--version`` prints the name and the installed package version, then exits 0.
-
-    :param capsys: Captures what max-lint prints.
-    """
+    """``--version`` prints the name and installed package version, then exits 0."""
     with pytest.raises(SystemExit) as exc_info:
         main(["--version"])
 
@@ -44,11 +34,7 @@ def test_version_flag_prints_installed_version(capsys: pytest.CaptureFixture[str
 
 
 def test_help_flag_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
-    """
-    ``--help`` prints usage and exits 0.
-
-    :param capsys: Captures what max-lint prints.
-    """
+    """``--help`` prints usage and exits 0."""
     with pytest.raises(SystemExit) as exc_info:
         main(["--help"])
 
@@ -75,8 +61,7 @@ def test_console_script_prints_version() -> None:
         ),
         (
             {
-                "pyproject.toml": '[tool.max-lint]\npaths = ["src"]\ntest-paths = ["my tests"]\n'
-                '\n[tool.max-lint.per-file-ignores]\n"my tests/*" = ["D103"]\n',
+                "pyproject.toml": '[tool.max-lint]\npaths = ["src"]\ntest-paths = ["my tests"]\n',
                 "src/a.py": "",
                 "my tests/test_a.py": "",
             },
@@ -98,15 +83,7 @@ def test_lint_configuration_error_exits_two_with_one_line(
     files: dict[str, str],
     message: str,
 ) -> None:
-    """
-    The message goes to stderr as one line.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capsys: Captures what max-lint prints.
-    :param files: File contents by relative path.
-    :param message: Expected stderr output.
-    """
+    """Configuration error goes to stderr as one line."""
     for name, text in files.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text)
@@ -120,11 +97,7 @@ def test_lint_configuration_error_exits_two_with_one_line(
 
 
 def test_lint_rejects_unknown_option(capsys: pytest.CaptureFixture[str]) -> None:
-    """
-    An unrecognised option is a usage error with exit status 2.
-
-    :param capsys: Captures what max-lint prints.
-    """
+    """An unrecognised option is a usage error with exit status 2."""
     with pytest.raises(SystemExit) as exc_info:
         main(["lint", "--fix"])
 
@@ -137,13 +110,7 @@ def test_lint_rejects_file_name_that_is_not_utf8(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    An ``__init__.py`` in a directory whose name is not UTF-8 is a one-line configuration error.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capsys: Captures what max-lint prints.
-    """
+    """An ``__init__.py`` in a directory whose name is not UTF-8 is a one-line configuration error."""
     (tmp_path / "src").mkdir()
     (tmp_path / "pyproject.toml").write_text('[tool.max-lint]\npaths = ["src"]\n')
 
@@ -166,11 +133,7 @@ def test_lint_rejects_file_name_that_is_not_utf8(
 
 
 def test_mutate_rejects_unknown_option(capsys: pytest.CaptureFixture[str]) -> None:
-    """
-    An unrecognised option on ``mutate`` is a usage error with exit status 2.
-
-    :param capsys: Captures what max-lint prints.
-    """
+    """An unrecognised option on ``mutate`` is a usage error with exit status 2."""
     with pytest.raises(SystemExit) as exc_info:
         main(["mutate", "--check"])
 
