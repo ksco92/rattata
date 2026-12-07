@@ -250,7 +250,7 @@ The tools are add-trailing-comma, black, isort, flake8, mypy, pytest, pytest-cov
 
 - add-trailing-comma adds missing trailing commas in write mode; it has no settings, and no project file changes what it does.
 - black and isort use line length 130, and isort uses `profile = "black"`. black targets the Python versions allowed by `requires-python`.
-- `max_lint.spacing` (`MXL025`) runs after isort and before flake8. In write mode it inserts missing blank lines without deleting existing ones, keeps leading `#` comments attached to their statement, and keeps a rewrite only when it inserts empty lines and leaves the syntax tree unchanged; `--check` mode reports findings without modifying files.
+- `max_lint.spacing` (`MXL025`) runs after isort and before flake8. In write mode it inserts missing blank lines without deleting existing ones and keeps leading `#` comments attached to their statement; `--check` mode reports findings without modifying files.
 - flake8 selects `ANN401` and the bundled `MXL` rules (`MXL001`–`MXL024`, listed in the table below) in addition to its defaults and ignores `E203` and `E501` (plus `D103`, `DOC101` and `DOC103` under `test-paths`, and `D104` and `F401` in `__init__.py`). pydoclint checks Sphinx-style docstrings (including private functions) without argument types in the docstring and skips checking return and yield types.
 - Docstrings are parsed with the `raw` and `include` directives disabled, so flake8 reports each use as `RST299`.
 - `max_lint.suite` (`MXL026`–`MXL029`) runs read-only after flake8 in both write and `--check` modes to check cross-file test-suite duplication under `test-paths` and `pyproject.toml` / `uv.lock` version alignment (listed in the table below).
@@ -292,11 +292,11 @@ Settings for these tools in the project (`[tool.black]`, `[tool.isort]`, `.flake
 | `MXL022` | `flake8` | `test-paths` only | `:param` field inside a `def test_*` or `async def test_*` docstring. |
 | `MXL023` | `flake8` | All files | Stateless `*Manager`/`*Helper`/`*Handler`/`*Service` class (no `__init__`, attributes, decorators, or non-`object` bases) with 1–2 methods. |
 | `MXL024` | `flake8` | `test-paths` only | Vacuous `assert True` or `assert X == X` / `assert X is X` assertion. |
-| `MXL025` | `max_lint.spacing` | All files (inside function and compound suites; skips `# fmt: off`/`# fmt: skip`/`# yapf: disable`, bare `\r`, non-UTF-8) | Blank line required before `return`, before and after `if`/`for`/`async for`/`while`/`with`/`async with` blocks, and before and after multi-line statements (exempts block headers, leading function docstrings, `try`/`except`/`else`/`finally`, consecutive `<= 2`-line `if ...: return` guards, consecutive imports, and module/class bodies). |
+| `MXL025` | `max_lint.spacing` | All files (inside function and compound suites) | Blank line required before `return`, before and after `if`/`for`/`async for`/`while`/`with`/`async with` blocks, and before and after multi-line statements (exempts block headers, leading function docstrings, `try`/`except`/`else`/`finally`, consecutive `<= 2`-line `if ...: return` guards, consecutive imports, and module/class bodies). |
 | `MXL026` | `max_lint.suite` | `test-paths` only | Duplicate top-level `def test_*` or `async def test_*` names across `test-paths` (or within one file). |
 | `MXL027` | `max_lint.suite` | `test-paths` only | Duplicate top-level non-`test_` (non-dunder) helper with 5+ AST statements or 10+ non-blank body lines (excluding docstring) across 2+ files, matched by identifier/literal-normalized AST. |
 | `MXL028` | `max_lint.suite` | `test-paths` only | Parametrize candidates: 3+ unparametrized top-level `def test_*` / `async def test_*` functions in one file with identical constant-normalized body AST, or a `for`/`async for` over a literal list, tuple, or set of 2+ items containing `assert`. |
-| `MXL029` | `max_lint.suite` | `pyproject.toml` + `uv.lock` (skipped when `uv.lock` is absent) | `pyproject.toml` `[project].version` mismatch against the matching PEP 503-normalized `[project].name` `[[package]]` entry in `uv.lock`. |
+| `MXL029` | `max_lint.suite` | `pyproject.toml` + `uv.lock` | `pyproject.toml` `[project].version` mismatch against the matching PEP 503-normalized `[project].name` `[[package]]` entry in `uv.lock`. |
 
 ## Project mypy and pytest settings
 
