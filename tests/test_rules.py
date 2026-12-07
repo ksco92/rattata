@@ -9,12 +9,14 @@ import subprocess
 import sys
 import time
 import tokenize
+from collections.abc import Iterator
 from importlib.metadata import version as package_version
 from pathlib import Path
 from unittest import mock
 
 import pytest
 
+from max_lint._rule_checks import check_single_use_helpers
 from max_lint.rules import MaxLintPlugin
 from tests.helpers import PLAIN_PYPROJECT, flake8_codes, lint, write_files
 
@@ -547,10 +549,11 @@ def test_mxl013_function_length_boundaries_and_test_exemption() -> None:
 
     decorated_nested = (
         "def f() -> int:\n"
+        "    x0 = 0\n"
         "    @dec1\n"
         "    @dec2\n"
         "    def _nested() -> int:\n"
-        "        return 1\n" + body_60[: -len("    x59 = 59\n")] + "    return _nested()\n"
+        "        return 1\n" + "".join(f"    x{i} = {i}\n" for i in range(1, 59)) + "    return x0 + _nested()\n"
     )
 
     assert _run_plugin(decorated_nested) == []
@@ -760,14 +763,23 @@ def test_mxl017_single_use_one_statement_helpers(source: str, expected: list[tup
     assert _run_plugin(source) == expected
 
 
-def test_mxl017_many_helpers_runs_in_linear_time() -> None:
-    """Checking 500 single-use private helpers completes well under a second."""
+def test_mxl017_many_helpers_runs_in_linear_time(monkeypatch: pytest.MonkeyPatch) -> None:
     many_helpers = "".join(f"def _h{i}() -> int:\n    return {i}\n\n" for i in range(500))
-    start = time.monotonic()
-    violations = _run_plugin(many_helpers)
+    tree = ast.parse(many_helpers)
+    orig_iter = ast.iter_child_nodes
+    calls = 0
+
+    def _counting_iter(node: ast.AST) -> Iterator[ast.AST]:
+        nonlocal calls
+        calls += 1
+
+        return orig_iter(node)
+
+    monkeypatch.setattr(ast, "iter_child_nodes", _counting_iter)
+    violations = list(check_single_use_helpers(tree))
 
     assert len(violations) == 500
-    assert time.monotonic() - start < 1.0
+    assert calls < 15_000
 
 
 @pytest.mark.parametrize(
@@ -1023,7 +1035,6 @@ def test_mxl024_vacuous_assertions(
 
 
 def test_mxl024_deep_attribute_chains_without_recursion_error() -> None:
-    """A 1,000-level attribute comparison checks ``MXL024`` iteratively without ``RecursionError``."""
     chain = "a" + ".b" * 1000
     other = "a" + ".b" * 999 + ".c"
 
