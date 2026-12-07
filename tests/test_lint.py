@@ -91,6 +91,9 @@ def _private(value: int) -> int:
     return value
 
 
+PAIR = (_private(1), _private(2))
+
+
 class Box:
     """A box."""
 
@@ -111,7 +114,7 @@ MISSING_COMMAS = (
     '"""Fixture module."""\n\n'
     f'ERROR = ValueError(\n    "{LONG}"\n)\nITEMS = [\n    "{LONG}"\n]\nMAPPING = {{\n    "k": "{LONG}"\n}}\n'
     f'KEYWORD = dict(\n    key="{LONG}"\n)\nSTAR = max(\n    *["{LONG}"]\n)\nNESTED = list(\n    list(\n        "{LONG}"\n    )\n)\n'
-    f'LINE = ValueError("{LONG}")\n\n\ndef _pick[\n    T{LONG[:60]},\n    U{LONG[:60]}\n](first: int, second: int) -> int:\n    return first\n'
+    f'LINE = ValueError("{LONG}")\n\n\ndef _pick[\n    T{LONG[:60]},\n    U{LONG[:60]}\n](first: int, second: int) -> int:\n    chosen = first\n    return chosen\n'
 )
 NESTED_SPEC = '"""Fixture module."""\n\nA = 1\nB = 2\nVALUE = f"{A:{\n    B\n}}"\n'
 TRIPLE_QUOTED_SPEC = '"""Fixture module."""\n\nA = 5\nB = 3\nVALUE = f"""\n{A:{\n  B\n}}\n"""\n'
@@ -156,13 +159,7 @@ def test_bundled_style_accepts_long_line_and_reports_missing_module_docstring(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A 120-character line is left alone and a missing module docstring is reported.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A 120-character line is left alone and a missing module docstring is reported."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": UNDOCUMENTED_MODULE})
 
     exit_code, output = lint(tmp_path, monkeypatch, capfd)
@@ -191,14 +188,7 @@ def test_project_tool_settings_do_not_change_the_result(
     capfd: pytest.CaptureFixture[str],
     overrides: dict[str, str],
 ) -> None:
-    """
-    Tool settings in the project leave output, exit code and files as they are without them.
-
-    :param tmp_path: Directory holding the ``plain`` and ``overridden`` projects.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param overrides: Text appended to the settings file of that name in the ``overridden`` project.
-    """
+    """Tool settings in the project leave output, exit code and files as they are without them."""
     files = {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": UNDOCUMENTED_MODULE}
     write_files(tmp_path / "plain", files)
     write_files(tmp_path / "overridden", files)
@@ -219,13 +209,7 @@ def test_bundled_formatter_line_lengths_and_isort_profile(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Lines of 130 characters stay and lines of 131 are wrapped, by black and by isort's black profile alike.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Lines of 130 characters stay and lines of 131 are wrapped, by black and by isort's black profile alike."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": FORMATTER_LIMITS})
 
     lint(tmp_path, monkeypatch, capfd)
@@ -238,13 +222,7 @@ def test_bundled_flake8_and_pydoclint_options(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Only ANN401 and the short and private docstrings' missing sections are reported.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Only ANN401 and the short and private docstrings' missing sections are reported."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": FLAKE8_STYLE})
 
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
@@ -273,15 +251,7 @@ def test_lint_separates_first_party_imports(
     paths: str,
     package: str,
 ) -> None:
-    """
-    The project's own package sorts after third-party imports.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param paths: Value of ``paths`` in the project settings.
-    :param package: Directory of the project's own package.
-    """
+    """The project's own package sorts after third-party imports."""
     module = '"""Fixture module."""\n\nimport os\nfrom app import helpers\nimport black\n\nVALUE = (os, helpers, black)\n'
     write_files(
         tmp_path,
@@ -326,15 +296,7 @@ def test_black_target_follows_requires_python(
     requires_python: str,
     expected_with: str,
 ) -> None:
-    """
-    Parenthesized context managers are used only from a Python 3.9 lower bound.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param requires_python: Value of ``requires-python`` in the project.
-    :param expected_with: Expected formatting of the ``with`` statement.
-    """
+    """Parenthesized context managers are used only from a Python 3.9 lower bound."""
     pyproject = f'[project]\nrequires-python = "{requires_python}"\n\n{PLAIN_PYPROJECT}'
     write_files(tmp_path, {"pyproject.toml": pyproject, "src/mod.py": LONG_WITH})
 
@@ -343,24 +305,21 @@ def test_black_target_follows_requires_python(
     assert (tmp_path / "src/mod.py").read_text() == f'"""Fixture module."""\n\n{expected_with}    pass\n'
 
 
-def test_doc_codes_apply_to_test_paths_like_paths(
+def test_test_paths_ignore_d103_doc101_doc103_while_paths_enforce_them(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A function missing ``:param:`` lines reports DOC codes under ``test-paths`` as under ``paths``.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Files under ``test-paths`` ignore ``D103``, ``DOC101`` and ``DOC103`` while keeping ``DOC201`` and full source checks."""
+    missing_doc = '"""Fixture module."""\n\n\ndef bare(value: int) -> None:\n    assert value\n'
     write_files(
         tmp_path,
         {
             "pyproject.toml": '[tool.max-lint]\npaths = ["lib"]\ntest-paths = ["checks"]\n',
             "lib/mod.py": UNDOCUMENTED_FUNCTION,
+            "lib/bare.py": missing_doc,
             "checks/nested/test_mod.py": UNDOCUMENTED_FUNCTION,
+            "checks/nested/test_bare.py": missing_doc.replace("bare", "test_bare"),
         },
     )
 
@@ -368,37 +327,34 @@ def test_doc_codes_apply_to_test_paths_like_paths(
 
     assert exit_code == 1
     assert flake8_codes(output) == [
-        "checks/nested/test_mod.py:4:1: DOC101",
-        "checks/nested/test_mod.py:4:1: DOC103",
         "checks/nested/test_mod.py:4:1: DOC201",
+        "lib/bare.py:4:1: D103",
         "lib/mod.py:4:1: DOC101",
         "lib/mod.py:4:1: DOC103",
         "lib/mod.py:4:1: DOC201",
     ]
 
 
-def test_documented_function_under_test_paths_passes(
+def test_test_function_without_docstring_or_with_fixtures_under_test_paths_passes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A test file whose function documents every parameter and its return passes the lint.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
-    documented = UNDOCUMENTED_FUNCTION.replace(
-        "    :param first: Added to ``second``.\n",
-        "    :param first: Added to ``second``.\n    :param second: Added to ``first``.\n    :return: Sum of both.\n",
+    """A test function under ``test-paths`` may omit its docstring or omit fixture ``:param:`` fields."""
+    test_module = (
+        '"""Fixture module."""\n\n\n'
+        "def test_no_docstring(fixture_value: int) -> None:\n"
+        "    assert fixture_value == 1\n\n\n"
+        "def test_with_summary(fixture_value: int) -> None:\n"
+        '    """Check boundary."""\n'
+        "    assert fixture_value == 1\n"
     )
     write_files(
         tmp_path,
         {
             "pyproject.toml": '[tool.max-lint]\npaths = ["src"]\ntest-paths = ["tests"]\n',
             "src/mod.py": FORMATTED_MODULE,
-            "tests/test_mod.py": documented,
+            "tests/test_mod.py": test_module,
         },
     )
 
@@ -412,13 +368,7 @@ def test_check_mode_reports_unformatted_file_without_writing(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Check mode stops at black's failure and leaves the file byte-identical.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Check mode stops at black's failure and leaves the file byte-identical."""
     original = f"import json\n{UNFORMATTED_MODULE}".encode()
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT})
     (tmp_path / "src").mkdir()
@@ -438,13 +388,7 @@ def test_check_mode_reports_unsorted_imports_without_writing(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Check mode stops at isort's failure and leaves the file byte-identical.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Check mode stops at isort's failure and leaves the file byte-identical."""
     original = b'"""Fixture module."""\n\nimport sys\nimport os\nimport json\n\nVALUE = (os.sep, sys.platform)\n'
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT})
     (tmp_path / "src/build").mkdir(parents=True)
@@ -471,15 +415,7 @@ def test_write_mode_rewrites_file_and_exits_with_flake8_result(
     extra_import: str,
     expected_exit: int,
 ) -> None:
-    """
-    Write mode applies black and isort, then exits with flake8's result.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param extra_import: Import line added to the fixture module.
-    :param expected_exit: Expected exit status.
-    """
+    """Write mode applies black and isort, then exits with flake8's result."""
     module = UNFORMATTED_MODULE.replace("import sys\n", f"import sys\n{extra_import}")
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": module})
 
@@ -494,13 +430,7 @@ def test_ignored_codes_add_up_per_file_and_match_exactly(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Each file ignores the union of the codes whose source matches it, and no other codes.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Each file ignores the union of the codes whose source matches it, and no other codes."""
     lambda_module = "import os\n\nSQUARE = lambda value: value * value\n"
     write_files(
         tmp_path,
@@ -511,8 +441,8 @@ def test_ignored_codes_add_up_per_file_and_match_exactly(
                 '"src/x y.py" = ["D100"]\n"other/y.py" = ["D100"]\n"src/m[[]1].py" = ["D100"]\n'
             ),
             "tests/__init__.py": lambda_module,
-            "tests/test_a.py": '"""Fixture module."""\n\nimport os\n',
-            "test_main.py": '"""Fixture module."""\n',
+            "tests/test_a.py": '"""Fixture module."""\n\nimport os\n\n\ndef test_a(fix: int) -> None:\n    assert fix\n',
+            "test_main.py": '"""Fixture module."""\n\n\ndef test_main(fix: int) -> None:\n    assert fix\n',
             "src/pkg/__init__.py": lambda_module,
             "src/pkg/test_main.py": '"""Fixture module."""\n' + SHORT_DOCSTRING,
             "src/other/y.py": "VALUE = 1\n",
@@ -538,13 +468,7 @@ def test_per_file_ignores_apply_only_to_matching_files(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    An entry suppresses its code in the files its glob matches and nowhere else.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """An entry suppresses its code in the files its glob matches and nowhere else."""
     write_files(
         tmp_path,
         {
@@ -565,13 +489,7 @@ def test_star_glob_ignores_a_code_in_every_file(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A ``*`` glob also matches ``/``, so its entry suppresses its code in every file.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A ``*`` glob also matches ``/``, so its entry suppresses its code in every file."""
     write_files(
         tmp_path,
         {
@@ -591,13 +509,7 @@ def test_exclude_removes_file_from_every_tool(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Excluded files and the bundled ``.venv`` exclude are neither rewritten nor reported.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Excluded files and the bundled ``.venv`` exclude are neither rewritten nor reported."""
     broken = f"import json\n{UNFORMATTED_MODULE}"
     write_files(
         tmp_path,
@@ -621,13 +533,7 @@ def test_file_reached_through_two_spellings_is_linted_once(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A file under both ``src`` and ``./src/other`` is checked once.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A file under both ``src`` and ``./src/other`` is checked once."""
     write_files(
         tmp_path,
         {"pyproject.toml": '[tool.max-lint]\npaths = ["src", "./src/other"]\n', "src/other/mod.py": "VALUE = 1\n"},
@@ -645,13 +551,7 @@ def test_path_outside_project_is_linted(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Files outside the project are rewritten and keep the ``__init__.py`` ignores, with no tools on ``PATH``.
-
-    :param tmp_path: Directory holding ``project`` and the ``shared`` directory it lints.
-    :param monkeypatch: Changes the working directory and sets ``PATH`` to a directory that does not exist.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Files outside the project are rewritten and keep the ``__init__.py`` ignores, with no tools on ``PATH``."""
     write_files(
         tmp_path,
         {
@@ -688,14 +588,7 @@ def test_project_modules_named_like_tools_are_not_imported(
     capfd: pytest.CaptureFixture[str],
     planted: str,
 ) -> None:
-    """
-    A module at the project root named like a tool or a dependency never runs.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param planted: Path of the module named like a tool.
-    """
+    """A module at the project root named like a tool or a dependency never runs."""
     marker = tmp_path / "imported"
     write_files(
         tmp_path,
@@ -718,14 +611,7 @@ def test_docstring_parsing_ignores_project_docutils_config(
     capfd: pytest.CaptureFixture[str],
     arguments: tuple[str, ...],
 ) -> None:
-    """
-    A ``docutils.conf`` in the project, even one named by ``DOCUTILSCONFIG``, does not open the files it names.
-
-    :param tmp_path: Directory holding ``project`` and the file its docutils config names.
-    :param monkeypatch: Changes the working directory and sets ``DOCUTILSCONFIG`` to the project file.
-    :param capfd: Captures the output of the tools the run starts.
-    :param arguments: Arguments given to max-lint.
-    """
+    """A ``docutils.conf`` in the project, even one named by ``DOCUTILSCONFIG``, does not open the files it names."""
     outside = tmp_path / "outside.txt"
     outside.write_text("unchanged\n")
     write_files(
@@ -752,13 +638,7 @@ def test_docstring_raw_and_include_directives_are_disabled(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A ``raw`` directive with a URL fetches nothing, and ``raw`` and ``include`` are reported as disabled.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A ``raw`` directive with a URL fetches nothing, and ``raw`` and ``include`` are reported as disabled."""
     BeaconHandler.received.clear()
     server = http.server.HTTPServer(("127.0.0.1", 0), BeaconHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -786,13 +666,7 @@ def test_symlinked_directory_listed_with_its_target_is_linted_once(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A file reached through a symlinked directory and through its target is reported once.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A file reached through a symlinked directory and through its target is reported once."""
     write_files(tmp_path, {"pyproject.toml": '[tool.max-lint]\npaths = ["src", "link"]\n', "src/pkg/mod.py": "VALUE = 1\n"})
     (tmp_path / "link").symlink_to(tmp_path / "src/pkg", target_is_directory=True)
 
@@ -808,13 +682,7 @@ def test_unresolvable_python_entries_are_skipped(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Dangling and looping symlinks and a device named like Python files are left out and the rest is linted.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Dangling and looping symlinks and a device named like Python files are left out and the rest is linted."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": FORMATTED_MODULE})
     (tmp_path / "src/dangling.py").symlink_to("nowhere.py")
     (tmp_path / "src/loop.py").symlink_to("loop.py")
@@ -832,13 +700,7 @@ def test_only_unresolvable_python_entries_is_a_configuration_error(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A project whose only Python entry is a dangling symlink has no Python files to lint.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A project whose only Python entry is a dangling symlink has no Python files to lint."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT})
     (tmp_path / "src").mkdir()
     (tmp_path / "src/dangling.py").symlink_to("nowhere.py")
@@ -856,13 +718,7 @@ def test_case_variant_spellings_are_linted_once(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    On a case-insensitive file system a file reached as ``src`` and ``SRC/pkg`` is reported once.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """On a case-insensitive file system a file reached as ``src`` and ``SRC/pkg`` is reported once."""
     write_files(tmp_path, {"pyproject.toml": '[tool.max-lint]\npaths = ["src", "SRC/pkg"]\n', "src/pkg/mod.py": "VALUE = 1\n"})
 
     if not (tmp_path / "SRC").exists():
@@ -904,11 +760,7 @@ def run_check_command(root: Path, piped: str = "") -> tuple[int, str]:
 
 
 def test_fifo_and_endless_device_are_left_out(tmp_path: Path) -> None:
-    """
-    A FIFO and a symlink to ``/dev/zero`` named like Python files are not linted.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    """
+    """A FIFO and a symlink to ``/dev/zero`` named like Python files are not linted."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": FORMATTED_MODULE})
     os.mkfifo(tmp_path / "src/fifo.py")
     (tmp_path / "src/zero.py").symlink_to("/dev/zero")
@@ -920,11 +772,7 @@ def test_fifo_and_endless_device_are_left_out(tmp_path: Path) -> None:
 
 
 def test_file_named_dash_in_a_subdirectory_is_linted_not_read_from_stdin(tmp_path: Path) -> None:
-    """
-    ``sub/-`` holds what only black flags; the piped text is clean, so a tool reading it would pass.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    """
+    """``sub/-`` holds what only black flags; the piped text is clean, so a tool reading it would pass."""
     write_files(tmp_path, {"pyproject.toml": '[tool.max-lint]\npaths = ["sub/-"]\n', "sub/-": "VALUE = {'a':1}\n"})
 
     exit_code, output = run_check_command(tmp_path, piped=FORMATTED_MODULE)
@@ -946,15 +794,7 @@ def test_file_named_dash_stops_the_run_before_any_tool_starts(
     settings: str,
     arguments: tuple[str, ...],
 ) -> None:
-    """
-    A file ``-`` in the project root is rejected with exit status 2 and no command runs.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory and to record started commands.
-    :param capfd: Captures the output of the run.
-    :param settings: Lines of the ``[tool.max-lint]`` table.
-    :param arguments: Arguments given to ``max-lint lint``.
-    """
+    """A file ``-`` in the project root is rejected with exit status 2 and no command runs."""
     write_files(
         tmp_path,
         {"pyproject.toml": f"[tool.max-lint]\n{settings}\n", "src/mod.py": FORMATTED_MODULE, "-": FORMATTED_MODULE},
@@ -976,14 +816,7 @@ def test_mypy_runs_last_over_source_paths(
     capfd: pytest.CaptureFixture[str],
     arguments: tuple[str, ...],
 ) -> None:
-    """
-    An unannotated function under ``paths`` fails the mypy step with mypy's own error.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param arguments: Arguments given to max-lint.
-    """
+    """An unannotated function under ``paths`` fails the mypy step with mypy's own error."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": UNTYPED_FUNCTION})
 
     exit_code, output = lint(tmp_path, monkeypatch, capfd, *arguments)
@@ -1008,15 +841,7 @@ def test_mypy_checks_test_paths(
     source: str,
     error: str,
 ) -> None:
-    """
-    A file under ``test-paths`` fails the mypy step and is counted among the checked files.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param source: Contents of the fixture module.
-    :param error: Error mypy is expected to report.
-    """
+    """A file under ``test-paths`` fails the mypy step and is counted among the checked files."""
     write_files(
         tmp_path,
         {
@@ -1038,13 +863,7 @@ def test_mypy_does_not_run_after_a_flake8_failure(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A flake8 failure stops the command before mypy starts.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A flake8 failure stops the command before mypy starts."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": "def run():\n    pass\n"})
 
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
@@ -1078,15 +897,7 @@ def test_mypy_locked_settings_apply_without_project_settings(
     source: str,
     error: str,
 ) -> None:
-    """
-    A project with no ``[tool.mypy]`` table is checked with the locked settings.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param source: Contents of the fixture module.
-    :param error: Error mypy is expected to report.
-    """
+    """A project with no ``[tool.mypy]`` table is checked with the locked settings."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": source})
 
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
@@ -1096,12 +907,7 @@ def test_mypy_locked_settings_apply_without_project_settings(
 
 
 def test_mypy_command_receives_the_files_flake8_receives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    The mypy command lists the files under ``paths`` and ``test-paths`` that the flake8 command lists.
-
-    :param tmp_path: Project directory, also passed as the scratch directory.
-    :param monkeypatch: Changes the working directory so the project's ``pyproject.toml`` resolves.
-    """
+    """The mypy command lists the files under ``paths`` and ``test-paths`` that the flake8 command lists."""
     pyproject = '[tool.max-lint]\npaths = ["src"]\ntest-paths = ["tests"]\n'
     write_files(tmp_path, {"pyproject.toml": pyproject, "src/mod.py": FORMATTED_MODULE, "tests/test_mod.py": FORMATTED_MODULE})
     monkeypatch.chdir(tmp_path)
@@ -1113,12 +919,7 @@ def test_mypy_command_receives_the_files_flake8_receives(tmp_path: Path, monkeyp
 
 
 def test_mypy_command_carries_the_locked_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    The mypy command passes the project's pyproject.toml and the locked flags.
-
-    :param tmp_path: Project directory, also passed as the scratch directory.
-    :param monkeypatch: Changes the working directory so the project's ``pyproject.toml`` resolves.
-    """
+    """The mypy command passes the project's pyproject.toml and the locked flags."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": FORMATTED_MODULE})
     monkeypatch.chdir(tmp_path)
 
@@ -1149,13 +950,7 @@ def test_mypy_rejects_an_unimported_class_in_an_annotation(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A class from an ``ignore_missing_imports`` module fails when used in an annotation.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A class from an ``ignore_missing_imports`` module fails when used in an annotation."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT + UNTYPED_LIBRARY_OVERRIDE, "src/mod.py": UNTYPED_LIBRARY_CLASS})
 
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
@@ -1172,15 +967,7 @@ def test_mypy_reads_project_overrides(
     overrides: str,
     exit_code: int,
 ) -> None:
-    """
-    A ``warn_unreachable`` override in ``[[tool.mypy.overrides]]`` decides whether an unreachable branch fails.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param overrides: mypy settings appended to the project's ``pyproject.toml``.
-    :param exit_code: Expected exit status.
-    """
+    """A ``warn_unreachable`` override in ``[[tool.mypy.overrides]]`` decides whether an unreachable branch fails."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT + overrides, "src/mod.py": UNREACHABLE_BRANCH})
 
     result, output = lint(tmp_path, monkeypatch, capfd, "--check")
@@ -1194,13 +981,7 @@ def test_mypy_ignores_other_mypy_config_files(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A ``mypy.ini`` that relaxes a locked setting for a module does not change the result.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A ``mypy.ini`` that relaxes a locked setting for a module does not change the result."""
     write_files(
         tmp_path,
         {
@@ -1221,13 +1002,7 @@ def test_mypy_loads_plugins_named_in_the_project(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A plugin given as a file path in ``[tool.mypy]`` is loaded.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A plugin given as a file path in ``[tool.mypy]`` is loaded."""
     marker = tmp_path / "loaded"
     write_files(
         tmp_path,
@@ -1249,13 +1024,7 @@ def test_mypy_leaves_out_excluded_files(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A file matched by ``exclude`` is not type-checked.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A file matched by ``exclude`` is not type-checked."""
     write_files(
         tmp_path,
         {
@@ -1276,13 +1045,7 @@ def test_mypy_checks_a_file_reached_twice_once(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A file reached through a symlinked directory and through its target is type-checked once.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A file reached through a symlinked directory and through its target is type-checked once."""
     write_files(tmp_path, {"pyproject.toml": '[tool.max-lint]\npaths = ["src", "link"]\n', "src/pkg/mod.py": UNTYPED_FUNCTION})
     (tmp_path / "link").symlink_to(tmp_path / "src/pkg", target_is_directory=True)
 
@@ -1311,15 +1074,7 @@ def test_locked_mypy_key_is_rejected_before_any_tool_runs(
     overrides: str,
     place: str,
 ) -> None:
-    """
-    A locked key in the project's mypy settings exits 2, naming the key, and rewrites nothing.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param overrides: mypy settings appended to the project's ``pyproject.toml``.
-    :param place: Where the message says the key is set.
-    """
+    """A locked key in the project's mypy settings exits 2, naming the key, and rewrites nothing."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT + overrides, "src/mod.py": UNFORMATTED_MODULE})
 
     exit_code, output = lint(tmp_path, monkeypatch, capfd)
@@ -1334,13 +1089,7 @@ def test_mypy_workers_do_not_import_project_modules(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A root module named like a mypy dependency does not run in mypy's worker processes.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A root module named like a mypy dependency does not run in mypy's worker processes."""
     marker = tmp_path / "imported"
     write_files(
         tmp_path,
@@ -1363,13 +1112,7 @@ def test_mypy_ignores_the_python_executable_named_by_the_project(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A ``python_executable`` in ``[tool.mypy]`` is not run.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A ``python_executable`` in ``[tool.mypy]`` is not run."""
     marker = tmp_path / "imported"
     write_files(
         tmp_path,
@@ -1392,13 +1135,7 @@ def test_mypy_checks_a_file_whose_name_starts_with_at_sign(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A file named ``@x.py`` is type-checked, not read as a file of arguments.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A file named ``@x.py`` is type-checked, not read as a file of arguments."""
     write_files(tmp_path, {"pyproject.toml": '[tool.max-lint]\npaths = ["@x.py"]\n', "@x.py": MISTYPED_VALUE})
 
     exit_code, output = lint(tmp_path, monkeypatch, capfd, "--check")
@@ -1412,13 +1149,7 @@ def test_one_write_run_adds_the_trailing_commas_black_leaves_out(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    Check mode writes nothing, one write run passes with one black summary, and a second write run changes no byte.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """Check mode writes nothing, one write run passes with one black summary, and a second write run changes no byte."""
     module = tmp_path / "src/mod.py"
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": MISSING_COMMAS})
 
@@ -1438,13 +1169,7 @@ def test_check_mode_reports_a_missing_comma_and_writes_nothing(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    flake8 reports the comma black leaves out, and the file keeps its bytes.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """flake8 reports the comma black leaves out, and the file keeps its bytes."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": DOC_ITEMS})
 
     _, output = lint(tmp_path, monkeypatch, capfd, "--check")
@@ -1458,13 +1183,7 @@ def test_multi_line_fstring_field_keeps_its_finding(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    A container in a multi-line replacement field gets its inner comma and the field stays reported; on one line it does not.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """A container in a multi-line replacement field gets its inner comma and the field stays reported; on one line it does not."""
     header = '"""Fixture module."""\n\n'
     multi = header + 'NAME = f"{\n    [\n        1,\n        2\n    ]\n}"\n'
     single = header + 'NAME = f"{[1, 2]}"\n'
@@ -1497,15 +1216,7 @@ def test_rewrite_that_changes_the_syntax_tree_is_not_written(
     source: str,
     row: int,
 ) -> None:
-    """
-    A file whose rewrite would not parse, or would mean something else, keeps its bytes and every missing comma.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param source: Module text the comma step would rewrite, before a second missing comma is appended.
-    :param row: Row of the appended missing comma as flake8 reports it.
-    """
+    """A file whose rewrite would not parse, or would mean something else, keeps its bytes and every missing comma."""
     module = tmp_path / "src/mod.py"
     content = (source + LONG_ITEMS).encode()
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT})
@@ -1525,13 +1236,7 @@ def test_file_with_a_byte_order_mark_gets_its_commas_and_keeps_the_mark(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    The missing comma is added and the mark stays first, before a bracket on the first line.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """The missing comma is added and the mark stays first, before a bracket on the first line."""
     module = tmp_path / "src/mod.py"
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT})
     module.parent.mkdir()
@@ -1547,13 +1252,7 @@ def test_read_only_file_keeps_its_finding_and_the_run_continues(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    The file is left as it was and flake8 reports its missing comma, while another file gains its comma.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """The file is left as it was and flake8 reports its missing comma, while another file gains its comma."""
     stuck = tmp_path / "src/stuck.py"
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/ordinary.py": DOC_ITEMS, "src/stuck.py": DOC_ITEMS})
     stuck.chmod(0o444)
@@ -1570,13 +1269,7 @@ def test_file_that_is_not_utf8_and_has_no_coding_line_stops_the_run_at_black(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    The file keeps its bytes, and black fails on it before the comma step runs.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """The file keeps its bytes, and black fails on it before the comma step runs."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/ordinary.py": DOC_ITEMS})
     (tmp_path / "src/bad.py").write_bytes(b'VALUE = "\xff"\n')
 
@@ -1604,14 +1297,7 @@ def test_file_that_gains_no_comma_is_not_written(
     capfd: pytest.CaptureFixture[str],
     source: str,
 ) -> None:
-    """
-    The file keeps its bytes and modification time and reports the same flake8 codes after a write run as under check mode.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param source: Module whose rewrite would insert no comma, or would also change something else.
-    """
+    """The file keeps its bytes and modification time and reports the same flake8 codes after a write run as under check mode."""
     module = tmp_path / "src/mod.py"
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": source})
     os.utime(module, ns=(10**9, 10**9))
@@ -1639,14 +1325,7 @@ def test_file_that_opts_out_of_black_or_is_not_read_alike_by_every_reader_is_lef
     capfd: pytest.CaptureFixture[str],
     content: bytes,
 ) -> None:
-    """
-    The file keeps its bytes and its flake8 codes, while another file in the same run gains its comma.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param content: Bytes of a module with a black directive, another declared encoding or a bare carriage return.
-    """
+    """The file keeps its bytes and its flake8 codes, while another file in the same run gains its comma."""
     module = tmp_path / "src/mod.py"
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/ordinary.py": DOC_ITEMS})
     module.write_bytes(content)
@@ -1668,14 +1347,7 @@ def test_directive_text_outside_a_comment_does_not_stop_the_step(
     capfd: pytest.CaptureFixture[str],
     line: str,
 ) -> None:
-    """
-    A file whose string holds directive text gains its comma.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    :param line: Statement holding directive text in a string.
-    """
+    """A file whose string holds directive text gains its comma."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": f'"""Doc."""\n\n{line}{LONG_ITEMS}'})
 
     lint(tmp_path, monkeypatch, capfd)
@@ -1688,13 +1360,7 @@ def test_call_split_in_an_fstring_field_moves_when_the_file_gains_a_comma(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """
-    The field is put on lines of its own and keeps a finding, while the file gains its missing comma.
-
-    :param tmp_path: Project directory the fixture files are written to.
-    :param monkeypatch: Used to run max-lint from the project directory.
-    :param capfd: Captures the output of the tools the run starts.
-    """
+    """The field is put on lines of its own and keeps a finding, while the file gains its missing comma."""
     write_files(
         tmp_path,
         {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": f'"""Doc."""\n\nN = f"{{max(\n    1,\n    2,\n)}}"\n{LONG_ITEMS}'},
