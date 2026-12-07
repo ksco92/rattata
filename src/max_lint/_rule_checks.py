@@ -3,6 +3,7 @@
 import ast
 import re
 import tokenize
+from collections import Counter
 from collections.abc import Iterator
 
 MAX_FUNCTION_CODE_LINES = 60
@@ -160,10 +161,7 @@ def _function_code_line_count(
     lines: list[str],
     pure_comments: set[int],
 ) -> int:
-    if not lines:
-        return 0
-
-    excluded: set[int] = set(pure_comments)
+    excluded: set[int] = set()
     doc = docstring_node(node)
 
     if doc is not None:
@@ -175,7 +173,8 @@ def _function_code_line_count(
         child = stack.pop()
 
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            excluded.update(range(child.lineno, (child.end_lineno or child.lineno) + 1))
+            dec_start = min((dec.lineno for dec in child.decorator_list), default=child.lineno)
+            excluded.update(range(dec_start, (child.end_lineno or child.lineno) + 1))
             continue
 
         stack.extend(ast.iter_child_nodes(child))
@@ -183,7 +182,11 @@ def _function_code_line_count(
     start = node.body[0].lineno
     end = min(node.end_lineno or start, len(lines))
 
-    return sum(1 for line_no in range(start, end + 1) if line_no not in excluded and lines[line_no - 1].strip())
+    return sum(
+        1
+        for line_no in range(start, end + 1)
+        if line_no not in pure_comments and line_no not in excluded and lines[line_no - 1].strip()
+    )
 
 
 def check_function_rules(
@@ -304,24 +307,6 @@ def check_class_rules(node: ast.ClassDef) -> Iterator[tuple[int, int, str]]:
         yield node.lineno, node.col_offset, f"MXL023 stateless wrapper class {node.name!r} can be module-level function(s)"
 
 
-def _count_name_refs_outside(tree: ast.Module, excluded_node: ast.AST, name: str) -> int:
-    count = 0
-    stack: list[ast.AST] = [tree]
-
-    while stack:
-        current = stack.pop()
-
-        if current is excluded_node:
-            continue
-
-        if isinstance(current, ast.Name) and current.id == name:
-            count += 1
-
-        stack.extend(ast.iter_child_nodes(current))
-
-    return count
-
-
 def check_single_use_helpers(tree: ast.Module) -> Iterator[tuple[int, int, str]]:
     """
     Yield ``MXL017`` for undecorated module-level one-statement private helpers used at most once.
@@ -329,16 +314,24 @@ def check_single_use_helpers(tree: ast.Module) -> Iterator[tuple[int, int, str]]
     :param tree: parsed module AST.
     :yields: ``(line, col, message)`` violation tuples for inlineable helpers.
     """
-    for stmt in tree.body:
-        if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
+    candidates = [
+        stmt
+        for stmt in tree.body
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and is_private_name(stmt.name)
+        and not stmt.decorator_list
+        and len(stmt.body[1:] if docstring_node(stmt) is not None else stmt.body) == 1
+    ]
 
-        if not is_private_name(stmt.name) or stmt.decorator_list:
-            continue
+    if not candidates:
+        return
 
-        body = stmt.body[1:] if docstring_node(stmt) is not None else stmt.body
+    name_counts = Counter(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
 
-        if len(body) == 1 and _count_name_refs_outside(tree, stmt, stmt.name) <= 1:
+    for stmt in candidates:
+        self_refs = sum(1 for node in ast.walk(stmt) if isinstance(node, ast.Name) and node.id == stmt.name)
+
+        if name_counts[stmt.name] - self_refs <= 1:
             yield (
                 stmt.lineno,
                 stmt.col_offset,
@@ -482,8 +475,8 @@ def check_sleep_patch_call(node: ast.Call) -> Iterator[tuple[int, int, str]]:
 
 
 def _same_pure_expr(left: ast.expr, right: ast.expr) -> bool:
-    if isinstance(left, ast.Attribute) and isinstance(right, ast.Attribute):
-        return left.attr == right.attr and _same_pure_expr(left.value, right.value)
+    while isinstance(left, ast.Attribute) and isinstance(right, ast.Attribute) and left.attr == right.attr:
+        left, right = left.value, right.value
 
     if isinstance(left, ast.Name) and isinstance(right, ast.Name):
         return left.id == right.id

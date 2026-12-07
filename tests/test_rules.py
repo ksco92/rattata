@@ -544,6 +544,16 @@ def test_mxl013_function_length_boundaries_and_test_exemption() -> None:
     )
 
     assert _run_plugin(passing) == []
+
+    decorated_nested = (
+        "def f() -> int:\n"
+        "    @dec1\n"
+        "    @dec2\n"
+        "    def _nested() -> int:\n"
+        "        return 1\n" + body_60[: -len("    x59 = 59\n")] + "    return _nested()\n"
+    )
+
+    assert _run_plugin(decorated_nested) == []
     assert _run_plugin("def f() -> None:\n" + body_61) == [(1, 0, "MXL013")]
     assert _run_plugin("async def af() -> None:\n" + body_61) == [(1, 0, "MXL013")]
     assert _run_plugin("def test_long() -> None:\n" + body_61, filename="tests/test_a.py", test_paths=("tests",)) == []
@@ -748,6 +758,16 @@ def test_mxl016_docstring_prose_budget(source: str, expected: list[tuple[int, in
 def test_mxl017_single_use_one_statement_helpers(source: str, expected: list[tuple[int, int, str]]) -> None:
     """Undecorated module-level one-statement private helpers used at most once are flagged."""
     assert _run_plugin(source) == expected
+
+
+def test_mxl017_many_helpers_runs_in_linear_time() -> None:
+    """Checking 500 single-use private helpers completes well under a second."""
+    many_helpers = "".join(f"def _h{i}() -> int:\n    return {i}\n\n" for i in range(500))
+    start = time.monotonic()
+    violations = _run_plugin(many_helpers)
+
+    assert len(violations) == 500
+    assert time.monotonic() - start < 1.0
 
 
 @pytest.mark.parametrize(
@@ -1000,6 +1020,15 @@ def test_mxl024_vacuous_assertions(
 ) -> None:
     """Vacuous assertions like ``assert True`` and ``assert X == X`` are rejected in test files."""
     assert _run_plugin(source, filename=filename, test_paths=test_paths) == expected
+
+
+def test_mxl024_deep_attribute_chains_without_recursion_error() -> None:
+    """A 1,000-level attribute comparison checks ``MXL024`` iteratively without ``RecursionError``."""
+    chain = "a" + ".b" * 1000
+    other = "a" + ".b" * 999 + ".c"
+
+    assert _run_plugin(f"assert {chain} == {chain}\n", filename="tests/test_a.py", test_paths=("tests",)) == [(1, 0, "MXL024")]
+    assert _run_plugin(f"assert {chain} == {other}\n", filename="tests/test_a.py", test_paths=("tests",)) == []
 
 
 def test_new_mxl_rules_end_to_end_under_max_lint(

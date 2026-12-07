@@ -107,18 +107,6 @@ def _is_banned_unittest_module(module: str) -> bool:
     return module.startswith("unittest.") and module != "unittest.mock" and not module.startswith("unittest.mock.")
 
 
-def _is_patch_decorator(decorator: ast.expr) -> bool:
-    """
-    Return whether ``decorator`` is a ``unittest.mock.patch`` decorator call or reference.
-
-    :param decorator: function decorator expression AST node.
-    :return: True when the decorator references ``patch``, ``mock.patch`` or ``unittest.mock.patch`` and their helpers.
-    """
-    name = dotted_name(decorator.func if isinstance(decorator, ast.Call) else decorator)
-
-    return name in PATCH_DECORATORS
-
-
 def _max_nesting_violations(root: ast.AST) -> Iterator[tuple[int, int]]:
     """
     Yield ``(line, col)`` for each block in ``root`` whose nesting exceeds ``MAX_NESTING_DEPTH``, flattening ``elif`` chains.
@@ -282,7 +270,7 @@ def _check_function(
 
     if is_test:
         for decorator in node.decorator_list:
-            if _is_patch_decorator(decorator):
+            if dotted_name(decorator.func if isinstance(decorator, ast.Call) else decorator) in PATCH_DECORATORS:
                 yield (
                     decorator.lineno,
                     decorator.col_offset,
