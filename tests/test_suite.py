@@ -1,5 +1,6 @@
 """Tests for cross-file suite and lockfile checks (``MXL026``–``MXL029``)."""
 
+import ast
 import os
 import subprocess
 import sys
@@ -10,8 +11,6 @@ import pytest
 
 from max_lint.suite import find_violations, main
 from tests.helpers import lint, write_files
-
-CLEAN_MODULE = '"""Clean module."""\n\nVALUE = 1\n'
 
 
 def _run_suite_in(root: Path, files: dict[str, str], targets: list[str]) -> tuple[int, str]:
@@ -176,6 +175,48 @@ def test_mxl027_matches_complex_local_bindings_and_ignores_globals(tmp_path: Pat
     assert code_diff == 0
 
 
+def test_mxl027_normalizes_nonlocal_closure_bindings(tmp_path: Path) -> None:
+    """Closure helpers across files using ``nonlocal`` for local-bound or parameter-bound names trigger ``MXL027``."""
+    helpers_a = (
+        "def _local_a(step: int) -> int:\n"
+        "    total = 0\n"
+        "    def _inc() -> int:\n"
+        "        nonlocal total\n"
+        "        total += step\n"
+        "        return total\n"
+        "    _inc()\n"
+        "    return total\n\n\n"
+        "def _param_a(total: int) -> int:\n"
+        "    def _inc() -> int:\n"
+        "        nonlocal total\n"
+        "        total += 1\n"
+        "        return total\n"
+        "    _inc()\n"
+        "    return total\n"
+    )
+
+    helpers_b = (
+        helpers_a.replace("_local_a", "_local_b")
+        .replace("_param_a", "_param_b")
+        .replace("_inc", "_add")
+        .replace("step", "delta")
+        .replace("total", "acc")
+    )
+
+    code, output = _run_suite_in(
+        tmp_path,
+        {"tests/test_a.py": helpers_a, "tests/test_b.py": helpers_b},
+        ["tests/test_a.py", "tests/test_b.py"],
+    )
+
+    assert code == 1
+
+    assert output == (
+        "tests/test_b.py:1:1: MXL027 duplicate test helper '_local_b' matches '_local_a' in tests/test_a.py:1.\n"
+        "tests/test_b.py:11:1: MXL027 duplicate test helper '_param_b' matches '_param_a' in tests/test_a.py:11.\n"
+    )
+
+
 @pytest.mark.parametrize(
     ("file_a", "file_b"),
     [
@@ -312,6 +353,43 @@ def test_mxl028_loop_with_assert_detection_and_boundaries(tmp_path: Path) -> Non
     )
 
 
+def test_mxl028_nested_loops_and_large_literals_avoid_expression_descent(tmp_path: Path) -> None:
+    """Single-pass suite walk propagates nested asserts without walking expression subtrees."""
+    big_list = ", ".join(str(i) for i in range(1000))
+
+    source = (
+        "def test_nested(ctx: object, flag: bool) -> None:\n"
+        f"    for outer in [{big_list}]:\n"
+        "        for clean in (1, 2):\n"
+        "            val = clean\n"
+        "        with ctx:\n"
+        "            try:\n"
+        "                match flag:\n"
+        "                    case True:\n"
+        "                        for inner in (3, 4):\n"
+        "                            assert inner > 0\n"
+        "            except ValueError:\n"
+        "                pass\n"
+        "    for orelse_only in (1, 2):\n"
+        "        x = orelse_only\n"
+        "    else:\n"
+        "        assert flag\n"
+        "    while False:\n"
+        "        break\n"
+    )
+
+    with patch.object(ast, "iter_child_nodes", wraps=ast.iter_child_nodes) as iter_spy:
+        code, output = _run_suite_in(tmp_path, {"tests/test_nested.py": source}, ["tests/test_nested.py"])
+
+    assert code == 1
+    assert iter_spy.call_count == 0
+
+    assert output == (
+        "tests/test_nested.py:2:1: MXL028 loop over literal cases with assert in 'test_nested'; use pytest.mark.parametrize.\n"
+        "tests/test_nested.py:9:1: MXL028 loop over literal cases with assert in 'test_nested'; use pytest.mark.parametrize.\n"
+    )
+
+
 @pytest.mark.parametrize(
     ("files", "expected_code", "expected_fragment"),
     [
@@ -322,6 +400,14 @@ def test_mxl028_loop_with_assert_detection_and_boundaries(tmp_path: Path) -> Non
             },
             1,
             "uv.lock:1:1: MXL029 uv.lock version '0.1.0' does not match pyproject.toml version '0.2.0'; run 'uv lock'.\n",
+        ),
+        (
+            {
+                "pyproject.toml": '[project]\nname = "my_pkg"\nversion = "0.2.0"\n',
+                "uv.lock": 'version = 1\n\n[[package]]\nname = "My.Pkg"\nversion = "\\u001b[31m0.1.0\\n::error::bad"\n',
+            },
+            1,
+            "uv.lock:1:1: MXL029 uv.lock version '\\x1b[31m0.1.0\\n::error::bad' does not match pyproject.toml version '0.2.0'; run 'uv lock'.\n",
         ),
         (
             {
@@ -384,6 +470,7 @@ def test_mxl028_loop_with_assert_detection_and_boundaries(tmp_path: Path) -> Non
     ],
     ids=[
         "pep503-mismatch",
+        "escaped-control-chars",
         "pep503-match",
         "missing-uv-lock",
         "missing-pyproject",
@@ -444,22 +531,11 @@ def test_hostile_unparseable_and_deeply_nested_inputs_are_skipped_safely(
     (tmp_path / "pyproject.toml").write_text(f"a = {'[' * 2000}{']' * 2000}\n", encoding="utf-8")
     assert find_violations([], tmp_path / "pyproject.toml") == []
 
-    with patch("max_lint.suite.tomllib.loads", side_effect=MemoryError):
-        assert find_violations([], tmp_path / "pyproject.toml") == []
-
-    with patch("max_lint.suite.Path.read_bytes", side_effect=MemoryError):
-        assert find_violations(["latin1.py"], tmp_path / "pyproject.toml") == []
-
 
 @pytest.mark.parametrize(
     "exc",
-    [
-        UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad"),
-        RecursionError("deep"),
-        ValueError("bad"),
-        MemoryError("oom"),
-    ],
-    ids=["unicode-decode", "recursion", "value", "memory"],
+    [RecursionError("deep"), ValueError("bad")],
+    ids=["recursion", "value"],
 )
 def test_ast_parse_error_variants_are_skipped_safely(tmp_path: Path, exc: BaseException) -> None:
     """Any ``ast.parse`` failure mode skips the offending file cleanly."""
@@ -542,7 +618,7 @@ def test_max_lint_runs_mxl029_even_when_test_paths_is_empty(
         {
             "pyproject.toml": '[project]\nname = "app"\nversion = "0.2.0"\n\n[tool.max-lint]\npaths = ["src"]\n',
             "uv.lock": 'version = 1\n\n[[package]]\nname = "app"\nversion = "0.1.0"\n',
-            "src/mod.py": CLEAN_MODULE,
+            "src/mod.py": '"""Clean module."""\n\nVALUE = 1\n',
         },
     )
 

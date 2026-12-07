@@ -1,4 +1,4 @@
-"""Build the add-trailing-comma, black, isort, spacing, flake8 and mypy commands that apply the bundled style."""
+"""Build the lint commands that apply the bundled style."""
 
 import contextlib
 import json

@@ -67,8 +67,6 @@ def _read_regular_bytes(path: Path) -> bytes | None:
         return path.read_bytes()
     except OSError:
         return None
-    except MemoryError:
-        return None
 
 
 def _load_toml(path: Path) -> dict[str, object] | None:
@@ -85,15 +83,11 @@ def _load_toml(path: Path) -> dict[str, object] | None:
 
     try:
         return tomllib.loads(raw.decode("utf-8"))
-    except UnicodeDecodeError:
-        return None
     except tomllib.TOMLDecodeError:
         return None
     except ValueError:
         return None
     except RecursionError:
-        return None
-    except MemoryError:
         return None
 
 
@@ -113,15 +107,11 @@ def _parse_python(path: Path) -> tuple[ast.Module, list[str]] | None:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             tree = ast.parse(raw)
-    except UnicodeDecodeError:
-        return None
     except SyntaxError:
         return None
     except RecursionError:
         return None
     except ValueError:
-        return None
-    except MemoryError:
         return None
 
     lines = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n").decode("utf-8", errors="replace").split("\n")
@@ -184,32 +174,11 @@ def _check_lock_version(pyproject: Path) -> list[Violation]:
                     str(lock_path),
                     1,
                     "MXL029",
-                    f"uv.lock version '{entry_ver}' does not match pyproject.toml version '{proj_version}'; run 'uv lock'.",
+                    f"uv.lock version {entry_ver!r} does not match pyproject.toml version {proj_version!r}; run 'uv lock'.",
                 ),
             )
 
     return findings
-
-
-def _count_ast_stmts(stmts: list[ast.stmt]) -> int:
-    """
-    Count AST statement nodes inside ``stmts`` iteratively.
-
-    :param stmts: statements to traverse.
-    :return: total number of ``ast.stmt`` nodes in ``stmts``.
-    """
-    count = 0
-    stack: list[ast.AST] = list(stmts)
-
-    while stack:
-        current = stack.pop()
-
-        if isinstance(current, ast.stmt):
-            count += 1
-
-        stack.extend(ast.iter_child_nodes(current))
-
-    return count
 
 
 def _collect_bound_names(node: ast.FunctionDef | ast.AsyncFunctionDef, stmts: list[ast.stmt]) -> tuple[list[str], set[str]]:
@@ -233,32 +202,29 @@ def _collect_bound_names(node: ast.FunctionDef | ast.AsyncFunctionDef, stmts: li
     ]
 
     local_candidates: set[str] = set()
-    nonlocal_names: set[str] = set()
-    stack: list[ast.AST] = list(reversed(stmts))
+    global_names: set[str] = set()
 
-    while stack:
-        current = stack.pop()
-        stack.extend(reversed(list(ast.iter_child_nodes(current))))
+    for stmt in stmts:
+        for current in ast.walk(stmt):
+            if isinstance(current, ast.Name):
+                if isinstance(current.ctx, (ast.Store, ast.Del)):
+                    local_candidates.add(current.id)
 
-        if isinstance(current, ast.Name):
-            if isinstance(current.ctx, (ast.Store, ast.Del)):
-                local_candidates.add(current.id)
+                continue
 
-            continue
+            if isinstance(current, ast.Global):
+                global_names.update(current.names)
+                continue
 
-        if isinstance(current, (ast.Global, ast.Nonlocal)):
-            nonlocal_names.update(current.names)
-            continue
+            bound_field = _BOUND_NAME_FIELDS.get(type(current))
 
-        bound_field = _BOUND_NAME_FIELDS.get(type(current))
+            if bound_field is not None:
+                bound_value = getattr(current, bound_field)
 
-        if bound_field is not None:
-            bound_value = getattr(current, bound_field)
+                if isinstance(bound_value, str):
+                    local_candidates.add(bound_value)
 
-            if isinstance(bound_value, str):
-                local_candidates.add(bound_value)
-
-    return params, set(params) | (local_candidates - nonlocal_names)
+    return params, set(params) | (local_candidates - global_names)
 
 
 def _normalized_field_value(
@@ -285,6 +251,9 @@ def _normalized_field_value(
         field in ("annotation", "returns") and isinstance(node, (ast.arg, ast.FunctionDef, ast.AsyncFunctionDef))
     ):
         return None
+
+    if isinstance(node, ast.Nonlocal):
+        return [local_map.setdefault(name, f"${len(local_map)}") if name in bound_names else name for name in node.names]
 
     if field == _BOUND_NAME_FIELDS.get(type(node)) and isinstance(value, str) and value in bound_names:
         return local_map.setdefault(value, f"${len(local_map)}")
@@ -339,27 +308,26 @@ def _serialize_ast(roots: Sequence[ast.AST], local_map: dict[str, str] | None, b
     return "\0".join(tokens)
 
 
-def _contains_assert(stmts: list[ast.stmt]) -> bool:
+def _child_suites(stmt: ast.stmt) -> tuple[list[ast.stmt], ...]:
     """
-    Return whether ``stmts`` contains an ``ast.Assert`` outside nested functions and classes.
+    Return child statement suites contained in ``stmt`` outside nested definitions and loop bodies.
 
-    :param stmts: loop body statements to inspect.
-    :return: True when at least one ``ast.Assert`` appears inside the loop scope.
+    :param stmt: statement AST node to expand.
+    :return: child statement lists in source order.
     """
-    stack: list[ast.AST] = list(reversed(stmts))
+    if isinstance(stmt, (ast.If, ast.While)):
+        return (stmt.body, stmt.orelse)
 
-    while stack:
-        node = stack.pop()
+    if isinstance(stmt, (ast.With, ast.AsyncWith)):
+        return (stmt.body,)
 
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            continue
+    if isinstance(stmt, (ast.Try, ast.TryStar)):
+        return (stmt.body, *(handler.body for handler in stmt.handlers), stmt.orelse, stmt.finalbody)
 
-        if isinstance(node, ast.Assert):
-            return True
+    if isinstance(stmt, ast.Match):
+        return tuple(case.body for case in stmt.cases)
 
-        stack.extend(reversed(list(ast.iter_child_nodes(node))))
-
-    return False
+    return ()
 
 
 def _check_literal_assert_loops(
@@ -374,30 +342,47 @@ def _check_literal_assert_loops(
     :return: ``MXL028`` violations for loops over literal collections of 2+ items containing ``assert``.
     """
     findings: list[Violation] = []
-    stack: list[ast.AST] = list(reversed(test_node.body))
+    flags: list[bool] = [False]
+    stack: list[ast.stmt | tuple[ast.For | ast.AsyncFor]] = list(reversed(test_node.body))
 
     while stack:
-        current = stack.pop()
+        item = stack.pop()
 
-        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        if isinstance(item, tuple):
+            if not flags.pop():
+                continue
+
+            flags[-1] = True
+            loop = item[0]
+
+            if isinstance(loop.iter, (ast.List, ast.Tuple, ast.Set)) and len(loop.iter.elts) >= MIN_LITERAL_CASES:
+                findings.append(
+                    Violation(
+                        path_str,
+                        loop.lineno,
+                        "MXL028",
+                        f"loop over literal cases with assert in '{test_node.name}'; use pytest.mark.parametrize.",
+                    ),
+                )
+
             continue
 
-        if (
-            isinstance(current, (ast.For, ast.AsyncFor))
-            and isinstance(current.iter, (ast.List, ast.Tuple, ast.Set))
-            and len(current.iter.elts) >= MIN_LITERAL_CASES
-            and _contains_assert(current.body)
-        ):
-            findings.append(
-                Violation(
-                    path_str,
-                    current.lineno,
-                    "MXL028",
-                    f"loop over literal cases with assert in '{test_node.name}'; use pytest.mark.parametrize.",
-                ),
-            )
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
 
-        stack.extend(reversed(list(ast.iter_child_nodes(current))))
+        if isinstance(item, ast.Assert):
+            flags[-1] = True
+            continue
+
+        if isinstance(item, (ast.For, ast.AsyncFor)):
+            stack.extend(reversed(item.orelse))
+            stack.append((item,))
+            flags.append(False)
+            stack.extend(reversed(item.body))
+            continue
+
+        for suite in reversed(_child_suites(item)):
+            stack.extend(reversed(suite))
 
     return findings
 
@@ -427,8 +412,9 @@ def _record_helper(
     body_start = stmts[0].lineno
     body_end = min(node.end_lineno or stmts[-1].end_lineno or body_start, len(lines))
     non_blank_lines = sum(1 for ln in range(body_start, body_end + 1) if lines[ln - 1].strip())
+    stmt_count = sum(isinstance(child, ast.stmt) for stmt in stmts for child in ast.walk(stmt))
 
-    if _count_ast_stmts(stmts) < MIN_HELPER_STATEMENTS and non_blank_lines < MIN_HELPER_LINES:
+    if stmt_count < MIN_HELPER_STATEMENTS and non_blank_lines < MIN_HELPER_LINES:
         return
 
     params, bound_names = _collect_bound_names(node, stmts)
