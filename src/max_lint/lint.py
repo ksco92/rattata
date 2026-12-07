@@ -1,4 +1,4 @@
-"""Build the add-trailing-comma, black, isort, spacing, flake8 and mypy commands that apply the bundled style."""
+"""Build the lint commands that apply the bundled style."""
 
 import contextlib
 import json
@@ -63,6 +63,19 @@ def python_files(config: Config) -> list[str]:
     return result
 
 
+def _test_target_set(config: Config, targets: list[str]) -> set[str]:
+    """
+    Return the subset of ``targets`` that live under ``config.test_paths``.
+
+    :param config: project settings.
+    :param targets: paths from ``python_files``.
+    :return: relative paths belonging to configured test roots.
+    """
+    test_roots = [Path(os.path.abspath(path)) for path in config.test_paths]
+
+    return {target for target in targets if any(Path(os.path.abspath(target)).is_relative_to(root) for root in test_roots)}
+
+
 def per_file_ignores(config: Config, targets: list[str]) -> str:
     """
     Build a flake8 config whose ``per-file-ignores`` name each target exactly, with all of its ignored codes.
@@ -72,13 +85,13 @@ def per_file_ignores(config: Config, targets: list[str]) -> str:
     :return: the config file text.
     :raises ConfigError: when a target that needs ignored codes has whitespace, ``:``, ``,`` or a non-UTF-8 name.
     """
-    test_roots = [Path(os.path.abspath(path)) for path in config.test_paths]
+    test_targets = _test_target_set(config, targets)
     lines = ["[flake8]", "per-file-ignores ="]
 
     for target in targets:
         codes = list(INIT_CODES) if os.path.basename(target) == "__init__.py" else []
 
-        if any(Path(os.path.abspath(target)).is_relative_to(root) for root in test_roots):
+        if target in test_targets:
             codes.extend(TEST_CODES)
 
         for glob, entry_codes in config.per_file_ignores.items():
@@ -102,7 +115,7 @@ def per_file_ignores(config: Config, targets: list[str]) -> str:
 
 def lint_commands(config: Config, check: bool, scratch: Path) -> list[list[str]]:
     """
-    Return the lint commands in order: black, commas and quiet black in write mode, then isort, spacing, flake8 and mypy.
+    Return the lint commands in order: black, commas and quiet black in write mode, then isort, spacing, flake8, suite and mypy.
 
     :param config: project settings.
     :param check: run black, isort and spacing in check mode and leave out add-trailing-comma, so nothing is written.
@@ -111,6 +124,8 @@ def lint_commands(config: Config, check: bool, scratch: Path) -> list[list[str]]
     :return: one argument list per tool, each run with the current interpreter.
     """
     targets = python_files(config)
+    test_target_set = _test_target_set(config, targets)
+    test_targets = [target for target in targets if target in test_target_set]
     generated = scratch / "flake8.ini"
     test_paths = json.dumps([os.path.abspath(path) for path in config.test_paths])
     generated.write_text(f"{per_file_ignores(config, targets)}max-lint-test-paths = {test_paths}\n", encoding="utf-8")
@@ -133,8 +148,9 @@ def lint_commands(config: Config, check: bool, scratch: Path) -> list[list[str]]
     if not check:
         commands[1:1] = [[sys.executable, "-m", "max_lint.commas", *targets], [*black, "--quiet", "--", *targets]]
 
+    suite = [sys.executable, "-m", "max_lint.suite", "--pyproject", "pyproject.toml", "--", *test_targets]
     mypy = [sys.executable, "-m", "mypy", "--config-file", str(root / "pyproject.toml")]
     mypy += ["--python-executable", sys.executable, "--disallow-untyped-defs", "--warn-redundant-casts", "--no-implicit-optional"]
     mypy += ["--disallow-any-unimported", "--disallow-any-generics", "--disallow-any-explicit", "--warn-return-any"]
 
-    return [*commands, [*mypy, "--", *(f"./{path}" for path in targets)]]
+    return [*commands, suite, [*mypy, "--", *(f"./{path}" for path in targets)]]

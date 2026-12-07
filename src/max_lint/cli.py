@@ -45,7 +45,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     lint_parser = subcommands.add_parser(
         "lint",
-        help="format, add trailing commas and blank-line spacing, then check with flake8 and mypy",
+        help="format, add trailing commas and blank-line spacing, then check with flake8, suite checks and mypy",
     )
 
     lint_parser.add_argument(

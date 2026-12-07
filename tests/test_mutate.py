@@ -401,18 +401,19 @@ def test_mutate_diff_with_no_changed_mutable_python_files_exits_zero_without_pyt
     assert not (tmp_path / REPORT_PATH).exists()
 
 
+@pytest.mark.parametrize("args", [[], ["lint"], ["test"]], ids=["bare", "lint", "test"])
 def test_bare_and_test_commands_never_run_mutation_testing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
+    args: list[str],
 ) -> None:
     """Bare ``max-lint``, ``max-lint lint``, and ``max-lint test`` never invoke mutation testing."""
     pyproject = BASE_PYPROJECT.replace('test-paths = ["tests"]', 'test-paths = ["tests"]\ncoverage-source = ["src/pkg"]')
     files = {**BASE_FILES, "pyproject.toml": pyproject}
 
     with patch("max_lint.cli.run_mutate") as mocked_mutate:
-        for args in ([], ["lint"], ["test"]):
-            assert run_max_lint(tmp_path, files, monkeypatch, capfd, *args)[0] == 0
+        assert run_max_lint(tmp_path, files, monkeypatch, capfd, *args)[0] == 0
 
     mocked_mutate.assert_not_called()
 

@@ -935,11 +935,11 @@ def test_mypy_command_receives_the_files_flake8_receives(tmp_path: Path, monkeyp
     assert commands[-1][-2:] == ["./src/mod.py", "./tests/test_mod.py"]
 
 
-def test_lint_commands_place_spacing_after_isort_and_before_flake8(
+def test_lint_commands_place_spacing_and_suite_in_order(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Write mode runs ``max_lint.spacing`` after isort and check mode passes ``--check`` without commas."""
+    """Write mode runs spacing after isort and suite after flake8; check mode passes ``--check`` without commas."""
     write_files(tmp_path, {"pyproject.toml": PLAIN_PYPROJECT, "src/mod.py": FORMATTED_MODULE})
     monkeypatch.chdir(tmp_path)
     config = load_config(Path("pyproject.toml"))
@@ -947,10 +947,22 @@ def test_lint_commands_place_spacing_after_isort_and_before_flake8(
     write_cmds = lint_commands(config, check=False, scratch=tmp_path)
     check_cmds = lint_commands(config, check=True, scratch=tmp_path)
 
-    assert [cmd[2] for cmd in write_cmds] == ["black", "max_lint.commas", "black", "isort", "max_lint.spacing", "flake8", "mypy"]
-    assert [cmd[2] for cmd in check_cmds] == ["black", "isort", "max_lint.spacing", "flake8", "mypy"]
+    assert [cmd[2] for cmd in write_cmds] == [
+        "black",
+        "max_lint.commas",
+        "black",
+        "isort",
+        "max_lint.spacing",
+        "flake8",
+        "max_lint.suite",
+        "mypy",
+    ]
+
+    assert [cmd[2] for cmd in check_cmds] == ["black", "isort", "max_lint.spacing", "flake8", "max_lint.suite", "mypy"]
     assert write_cmds[4] == [sys.executable, "-m", "max_lint.spacing", "--", "src/mod.py"]
     assert check_cmds[2] == [sys.executable, "-m", "max_lint.spacing", "--check", "--", "src/mod.py"]
+    assert write_cmds[6] == [sys.executable, "-m", "max_lint.suite", "--pyproject", "pyproject.toml", "--"]
+    assert check_cmds[4] == [sys.executable, "-m", "max_lint.suite", "--pyproject", "pyproject.toml", "--"]
 
 
 def test_mypy_command_carries_the_locked_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
