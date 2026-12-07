@@ -2,7 +2,7 @@
 
 What each release of max-lint changes in a project that uses it. The bundled style and the tool versions are part of the package, so a release can add findings or rewrite files; read every section between the version a project has and the one it moves to.
 
-## Unreleased
+## 0.15.0 (2026-12-07)
 
 - Added read-only cross-file suite and lockfile checks (`max_lint.suite`, codes `MXL026`–`MXL029`) to `max-lint lint` (and bare `max-lint`) after `flake8` and before `mypy` in both write and `--check` modes:
   - `MXL026`: duplicate top-level `def test_*` / `async def test_*` names across `test-paths` (or within the same file).
