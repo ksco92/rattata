@@ -238,6 +238,7 @@ def test_project_coverage_options_in_pytest_settings_do_not_widen_the_scope(
     """A bare ``--cov`` in the project's ``addopts`` does not add files outside ``coverage-source``."""
     pyproject = BASE_PYPROJECT + 'addopts = "--cov --cov-fail-under=10"\n'
     other = '"""Other."""\n\n\ndef unused() -> None:\n' + "    VALUE = 1\n" * 50
+
     files = {
         **BASE_FILES,
         "pyproject.toml": pyproject,
@@ -528,6 +529,7 @@ def test_test_path_named_like_a_plugin_switch_is_a_path(
 ) -> None:
     """A directory named ``-pevilplug`` is collected for tests and no ``evilplug`` plugin is loaded."""
     entry = f"{tmp_path}/-pevilplug" if absolute else "-pevilplug"
+
     files = {
         "pyproject.toml": f'[tool.max-lint]\npaths = ["pkg"]\ntest-paths = ["{entry}"]\ncoverage-source = ["pkg"]\n',
         "pkg/__init__.py": SIGN_MODULE,

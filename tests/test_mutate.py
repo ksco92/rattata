@@ -216,6 +216,7 @@ def test_mutate_respects_config_and_bundled_excludes(
         'exclude = ["src/pkg/generated", "src/pkg/vendored/*"]\n'
         '\n[tool.pytest.ini_options]\npythonpath = ["src"]\n'
     )
+
     files = {
         "pyproject.toml": pyproject,
         "src/pkg/__init__.py": AND_MODULE,
@@ -258,6 +259,7 @@ def test_mutate_pins_rootdir_when_parent_directory_holds_pytest_ini(
     """Passing ``--rootdir`` keeps ``gremlins.json`` in the project directory even when a parent directory holds ``pytest.ini``."""
     (tmp_path / "pytest.ini").write_text("[pytest]\npythonpath = project/src\n")
     project = tmp_path / "project"
+
     files = {
         "pyproject.toml": '[tool.max-lint]\npaths = ["src"]\ntest-paths = ["tests"]\n',
         "src/pkg/__init__.py": AND_MODULE,
@@ -374,6 +376,7 @@ def test_mutate_diff_with_no_changed_mutable_python_files_exits_zero_without_pyt
         '[tool.max-lint]\npaths = ["."]\ntest-paths = ["tests"]\nexclude = ["generated"]\n'
         '\n[tool.pytest.ini_options]\npythonpath = ["."]\n'
     )
+
     _init_git_repo(
         tmp_path,
         {
@@ -384,6 +387,7 @@ def test_mutate_diff_with_no_changed_mutable_python_files_exits_zero_without_pyt
             "README.md": "# Hi\n",
         },
     )
+
     (tmp_path / "README.md").write_text("# Updated\n")
     (tmp_path / "generated/skip.py").write_text(AND_MODULE + "\n")
     (tmp_path / "tests/test_pkg.py").write_text(FULL_AND_TEST + "\n")
@@ -492,6 +496,7 @@ def test_run_mutate_enforces_errors_timeouts_and_survivors(
 
     def _write_report(*_args: object, **_kwargs: object) -> MagicMock:
         report.write_text(json.dumps({"summary": summary}), encoding="utf-8")
+
         return MagicMock(returncode=0)
 
     with patch("max_lint.mutate.subprocess.run", side_effect=_write_report):
@@ -559,9 +564,11 @@ def test_run_mutate_handles_pytest_and_report_failures(
     """Stale reports are unlinked before pytest runs, and missing or malformed JSON exits 1."""
     report = tmp_path / REPORT_PATH
     report.parent.mkdir(parents=True)
+
     report.write_text(
         '{"summary": {"total": 1, "zapped": 1, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": 100.0}}',
     )
+
     monkeypatch.chdir(tmp_path)
 
     def _fake_run(*_args: object, **_kwargs: object) -> MagicMock:

@@ -303,6 +303,7 @@ def _check_node(
             yield node.lineno, node.col_offset, "MXL003 use separate single-exception except clauses"
 
         is_broad = node.type is None or (isinstance(node.type, ast.Name) and node.type.id in SILENT_EXCEPT_NAMES)
+
         is_silent_pass = all(
             isinstance(stmt, ast.Pass)
             or (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and stmt.value.value is Ellipsis)
@@ -314,6 +315,7 @@ def _check_node(
 
     if isinstance(node, ast.Raise):
         exc = node.exc
+
         is_bare_call = (
             isinstance(exc, ast.Call)
             and isinstance(exc.func, ast.Name)

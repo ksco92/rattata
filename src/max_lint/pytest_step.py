@@ -39,6 +39,7 @@ def pytest_command(config: Config, scratch: Path) -> list[str]:
             json.dumps(pattern, ensure_ascii=False).replace("\x7f", "\\u007f").replace("$", "$$")
             for pattern in config.coverage_omit
         )
+
         text += f"\n[run]\nomit = [{omit}]\n"
 
     coverage_config.write_text(text, encoding="utf-8")
@@ -85,6 +86,7 @@ def run_tests(command: list[str], scratch: Path) -> int:
             "max-lint: coverage measured no files that contain statements; check 'coverage-source' and 'coverage-omit' in [tool.max-lint].",
             file=sys.stderr,
         )
+
         return 1
 
     return returncode

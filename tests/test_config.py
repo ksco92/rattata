@@ -29,6 +29,7 @@ def test_load_config_reads_every_key(tmp_path: Path) -> None:
     (tmp_path / "shared").mkdir()
     project = tmp_path / "project"
     project.mkdir()
+
     pyproject = write_pyproject(
         project,
         """
