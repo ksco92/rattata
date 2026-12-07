@@ -38,20 +38,28 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="max-lint",
         description="Run black, isort, flake8, mypy and pytest with a single shared configuration.",
     )
+
     parser.add_argument("--version", action="version", version=f"%(prog)s {version('max-lint')}")
-    parser.add_argument("--check", action="store_true", help="check formatting with black and isort without rewriting files")
+    parser.add_argument("--check", action="store_true", help="check formatting and blank-line spacing without rewriting files")
     subcommands = parser.add_subparsers(dest="command")
-    lint_parser = subcommands.add_parser("lint", help="format and add trailing commas, then check with flake8 and mypy")
+
+    lint_parser = subcommands.add_parser(
+        "lint",
+        help="format, add trailing commas and blank-line spacing, then check with flake8 and mypy",
+    )
+
     lint_parser.add_argument(
         "--check",
         action="store_true",
         default=argparse.SUPPRESS,
-        help="check formatting with black and isort without rewriting files",
+        help="check formatting and blank-line spacing without rewriting files",
     )
+
     subcommands.add_parser("test", help=f"run pytest with branch coverage and a {FAIL_UNDER}%% floor")
     mutate_parser = subcommands.add_parser("mutate", help="run mutation testing with pytest-gremlins")
     mutate_parser.add_argument("paths", nargs="*", help="source files or directories to mutate")
     mutate_parser.add_argument("--diff", default=None, help="mutate only Python files under 'paths' changed against REF")
+
     mutate_parser.add_argument(
         "--tests",
         action="append",
@@ -59,12 +67,14 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="tests",
         help="test file or directory to run (repeatable; overrides 'test-paths')",
     )
+
     mutate_parser.add_argument(
         "--fail-under",
         type=float,
         default=None,
         help="minimum mutation score percentage required (overrides 'mutate-fail-under')",
     )
+
     mutate_parser.add_argument("--no-cache", action="store_true", help="disable incremental mutation caching")
 
     return parser
@@ -98,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
                     if arguments.fail_under is not None
                     else config.mutate_fail_under
                 )
+
                 mutate_cmd = mutate_command(
                     config,
                     scratch,
@@ -108,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
         except ConfigError as error:
             print(f"max-lint: {error}", file=sys.stderr)
+
             return 2
 
         if mutate:
