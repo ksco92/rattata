@@ -106,7 +106,6 @@ def single_docstring_prose_lines(doc: ast.Constant, lines: list[str]) -> set[int
 
         if stripped.startswith(">>>"):
             in_doctest = True
-            in_sphinx_field = False
             continue
 
         if in_doctest:
@@ -255,7 +254,7 @@ def check_raise_message(node: ast.Raise) -> Iterator[tuple[int, int, str]]:
     elif isinstance(first_arg, ast.JoinedStr) and first_arg.values:
         last = first_arg.values[-1]
 
-        if isinstance(last, ast.Constant) and isinstance(last.value, str):
+        if isinstance(last, ast.Constant) and isinstance(last.value, str):  # gremlin: pardon[equivalent] JoinedStr holds str
             tail = last.value
 
     if tail and not tail.endswith("."):
@@ -483,16 +482,18 @@ def check_sleep_patch_call(node: ast.Call) -> Iterator[tuple[int, int, str]]:
 
 
 def _same_pure_expr(left: ast.expr, right: ast.expr) -> bool:
-    if isinstance(left, ast.Name) and isinstance(right, ast.Name):
-        return left.id == right.id
-
-    if isinstance(left, ast.Constant) and isinstance(right, ast.Constant):
-        return type(left.value) is type(right.value) and left.value == right.value
-
     if isinstance(left, ast.Attribute) and isinstance(right, ast.Attribute):
         return left.attr == right.attr and _same_pure_expr(left.value, right.value)
 
-    return False
+    if isinstance(left, ast.Name) and isinstance(right, ast.Name):
+        return left.id == right.id
+
+    return (
+        isinstance(left, ast.Constant)
+        and isinstance(right, ast.Constant)
+        and type(left.value) is type(right.value)
+        and left.value == right.value
+    )
 
 
 def check_vacuous_assert(node: ast.Assert) -> Iterator[tuple[int, int, str]]:

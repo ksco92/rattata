@@ -274,8 +274,15 @@ def test_comment_ratio_boundaries_and_exclusions() -> None:
     assert _run_plugin(exact_40) == []
 
     over_40 = "".join(f"# c{i}\n" for i in range(9)) + "".join(f"X{i} = {i}\n" for i in range(11))
+    over_40_plugin = MaxLintPlugin(
+        ast.parse(over_40),
+        lines=over_40.splitlines(keepends=True),
+        file_tokens=list(tokenize.generate_tokens(io.StringIO(over_40).readline)),
+    )
+    over_40_errors = over_40_plugin.run()
 
-    assert _run_plugin(over_40) == [(1, 0, "MXL005")]
+    assert [(line, col, message.split()[0]) for line, col, message, _ in over_40_errors] == [(1, 0, "MXL005")]
+    assert "45% of non-blank lines (max 40%)" in over_40_errors[0][2]
 
     exact_40_with_exclusions = (
         '"""\n'
@@ -425,6 +432,9 @@ def test_plugin_edge_cases_and_security_bounds() -> None:
     assert MaxLintPlugin(ast.parse("def f():\n    pass\n")).run() == []
     assert _run_plugin("class Empty:\n    pass\n") == []
     assert _run_plugin("try:\n    pass\nexcept:\n    pass\n") == [(3, 0, "MXL004")]
+    assert _run_plugin('try:\n    pass\nexcept Exception:\n    "x"\n') == []
+    assert _run_plugin("from unittest import mock\n", filename="tests/test_a.py", test_paths=("tests",)) == []
+    assert _run_plugin("class TestNonTest:\n    pass\n") == []
     assert _run_plugin("import unittest\n", filename="checks/helpers.py", test_paths=("checks",)) == [(1, 0, "MXL010")]
     assert _run_plugin("import unittest\n", filename="my checks/helpers.py", test_paths=("my checks",)) == [(1, 0, "MXL010")]
     assert _run_plugin("import unittest\n", filename="a,b/helpers.py", test_paths=("a,b",)) == [(1, 0, "MXL010")]
@@ -496,6 +506,7 @@ def test_flake8_without_max_lint_treats_no_file_as_a_test(tmp_path: Path) -> Non
 
     option_manager = mock.Mock()
     MaxLintPlugin.add_options(option_manager)
+    assert option_manager.add_option.call_args.kwargs["parse_from_config"] is True
     MaxLintPlugin.parse_options(argparse.Namespace(max_lint_test_paths=option_manager.add_option.call_args.kwargs["default"]))
 
     assert MaxLintPlugin.test_paths == ()
@@ -639,6 +650,20 @@ def test_mxl015_class_method_ordering(source: str, expected: list[tuple[int, int
             [],
         ),
         (
+            "def pub(a: int, b: int) -> None:\n"
+            '    """\n'
+            "    Line 1.\n\n"
+            "    >>> 1 + 1\n    2\n\n"
+            "    Line 2 after doctest.\n\n"
+            "    :param a: first.\n\n"
+            "        Line 3 indented after blank.\n"
+            "    :param b: second.\n"
+            "    Line 4 same indent.\n"
+            "    Line 5 over limit.\n"
+            '    """\n    pass\n',
+            [(2, 4, "MXL016")],
+        ),
+        (
             "def pub() -> None:\n"
             '    """\n    Line 1.\n    Line 2.\n    Line 3.\n    Line 4.\n    Line 5.\n    """\n'
             "    pass\n",
@@ -675,6 +700,7 @@ def test_mxl015_class_method_ordering(source: str, expected: list[tuple[int, int
     ],
     ids=[
         "four-prose-with-sphinx-and-doctest",
+        "five-prose-after-doctest-and-sphinx-transitions",
         "five-prose-lines",
         "private-one-vs-one",
         "private-two-vs-two",

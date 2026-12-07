@@ -1,5 +1,6 @@
 """Tests for loading the [tool.max-lint] table."""
 
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
@@ -61,7 +62,9 @@ def test_load_config_defaults_optional_keys(tmp_path: Path) -> None:
     """Without requires-python black gets no target version."""
     pyproject = write_pyproject(tmp_path, '[tool.max-lint]\npaths = ["src"]\n')
 
-    assert load_config(pyproject) == Config(
+    config = load_config(pyproject)
+
+    assert config == Config(
         paths=["src"],
         test_paths=[],
         exclude=[],
@@ -71,6 +74,9 @@ def test_load_config_defaults_optional_keys(tmp_path: Path) -> None:
         black_target_versions=[],
         mutate_fail_under=100.0,
     )
+
+    with pytest.raises(FrozenInstanceError):
+        setattr(config, "paths", [])
 
 
 def test_load_config_without_pyproject_names_the_file(tmp_path: Path) -> None:

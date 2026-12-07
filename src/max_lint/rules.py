@@ -107,25 +107,6 @@ def _is_banned_unittest_module(module: str) -> bool:
     return module.startswith("unittest.") and module != "unittest.mock" and not module.startswith("unittest.mock.")
 
 
-def _is_silent_pass_body(body: list[ast.stmt]) -> bool:
-    """
-    Return whether ``body`` consists solely of ``pass`` or ``...`` statements.
-
-    :param body: statement list from an ``except`` handler.
-    :return: True when every statement is ``pass`` or an ellipsis literal.
-    """
-    for stmt in body:
-        if isinstance(stmt, ast.Pass):
-            continue
-
-        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and stmt.value.value is Ellipsis:
-            continue
-
-        return False
-
-    return bool(body)
-
-
 def _is_patch_decorator(decorator: ast.expr) -> bool:
     """
     Return whether ``decorator`` is a ``unittest.mock.patch`` decorator call or reference.
@@ -273,7 +254,7 @@ def _check_imports(node: ast.Import | ast.ImportFrom, is_test: bool) -> Iterator
 
     if is_test and module and module.split(".")[-1].startswith("test_"):
         yield node.lineno, node.col_offset, f"MXL012 do not import sibling test module {module!r}"
-    elif is_test and ((node.level > 0 and not module) or module.split(".")[-1] in {"tests", "test"}):
+    elif is_test and (not module or module.split(".")[-1] in {"tests", "test"}):
         for alias in node.names:
             if alias.name.startswith("test_"):
                 yield node.lineno, node.col_offset, f"MXL012 do not import sibling test module {alias.name!r}"
@@ -334,8 +315,13 @@ def _check_node(
             yield node.lineno, node.col_offset, "MXL003 use separate single-exception except clauses"
 
         is_broad = node.type is None or (isinstance(node.type, ast.Name) and node.type.id in SILENT_EXCEPT_NAMES)
+        is_silent_pass = all(
+            isinstance(stmt, ast.Pass)
+            or (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and stmt.value.value is Ellipsis)
+            for stmt in node.body
+        )
 
-        if is_broad and _is_silent_pass_body(node.body):
+        if is_broad and is_silent_pass:
             yield node.lineno, node.col_offset, "MXL004 do not silently swallow exceptions with pass"
 
     if isinstance(node, ast.Raise):

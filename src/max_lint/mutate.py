@@ -309,7 +309,7 @@ def run_mutate(command: list[str], fail_under: float) -> int:
 
     effective_total = total - pardoned
 
-    if total > 0 and effective_total > 0 and ((fail_under == 100.0 and survived > 0) or score < fail_under):
+    if effective_total > 0 and ((fail_under == 100.0 and survived > 0) or score < fail_under):
         print(
             f"max-lint: mutation score {score:.2f}% is below {fail_under:.2f}% "
             f"({zapped} zapped, {survived} survived, {pardoned} pardoned out of {total}).",

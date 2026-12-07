@@ -434,8 +434,47 @@ def test_bare_and_test_commands_never_run_mutation_testing(
             1,
             "1 survived",
         ),
+        (
+            {"total": 200, "zapped": 199, "survived": 1, "timeout": 0, "error": 0, "pardoned": 0, "percentage": 99.5},
+            99.0,
+            0,
+            "",
+        ),
+        (
+            {"total": 0, "zapped": 0, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": 0.0},
+            100.0,
+            0,
+            "",
+        ),
+        (
+            {"total": 1, "zapped": 0, "survived": 0, "timeout": 0, "error": 0, "pardoned": 1, "percentage": 0.0},
+            100.0,
+            0,
+            "",
+        ),
+        (
+            {"total": 2, "zapped": 0, "survived": 1, "timeout": 0, "error": 0, "pardoned": 1, "percentage": 0.0},
+            100.0,
+            1,
+            "1 survived",
+        ),
+        (
+            {"total": 1, "zapped": 0, "survived": 1, "timeout": 0, "error": 0, "pardoned": 0, "percentage": 0.0},
+            0.0,
+            0,
+            "",
+        ),
     ],
-    ids=["error-ignores-floor", "timeout-ignores-floor", "survived-at-100"],
+    ids=[
+        "error-ignores-floor",
+        "timeout-ignores-floor",
+        "survived-at-100",
+        "survived-above-lower-floor",
+        "zero-total",
+        "all-pardoned",
+        "single-effective-survived",
+        "zero-percent-at-zero-floor",
+    ],
 )
 def test_run_mutate_enforces_errors_timeouts_and_survivors(
     tmp_path: Path,
@@ -474,6 +513,17 @@ def test_run_mutate_enforces_errors_timeouts_and_survivors(
         (0, "{bad json", "is not valid JSON"),
         (0, "[1, 2]", "missing a 'summary' object"),
         (0, '{"summary": {"total": true}}', "invalid summary field 'total'"),
+        (0, '{"summary": {"total": -1}}', "invalid summary field 'total'"),
+        (
+            0,
+            '{"summary": {"total": 1, "zapped": 1, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": -0.1}}',
+            "invalid summary field 'percentage'",
+        ),
+        (
+            0,
+            '{"summary": {"total": 1, "zapped": 1, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": 100.1}}',
+            "invalid summary field 'percentage'",
+        ),
         (
             0,
             '{"summary": {"total": 1, "zapped": 1, "survived": 0, "timeout": 0, "error": 0, "pardoned": 0, "percentage": NaN}}',
@@ -491,6 +541,9 @@ def test_run_mutate_enforces_errors_timeouts_and_survivors(
         "invalid-json",
         "non-dict-payload",
         "bool-count",
+        "negative-count",
+        "negative-percentage",
+        "over-100-percentage",
         "nan-percentage",
         "oversized-int-percentage",
     ],
@@ -517,9 +570,10 @@ def test_run_mutate_handles_pytest_and_report_failures(
 
         return MagicMock(returncode=returncode)
 
-    with patch("max_lint.mutate.subprocess.run", side_effect=_fake_run):
+    with patch("max_lint.mutate.subprocess.run", side_effect=_fake_run) as mocked_run:
         code = run_mutate(["pytest"], 100.0)
 
+    assert mocked_run.call_args.kwargs["check"] is False
     assert code == 1
     assert not (report_content is None and report.exists())
     assert err_fragment in capsys.readouterr().err
@@ -589,6 +643,19 @@ def test_mutate_diff_edge_cases_and_exclude_patterns(tmp_path: Path, monkeypatch
     with patch("max_lint.mutate.subprocess.run", side_effect=FileNotFoundError("git")):
         with pytest.raises(ConfigError, match="could not run"):
             mutate_command(Config(["src"], ["tests"], [], [], [], {}, []), tmp_path, diff="HEAD")
+
+    with patch("max_lint.mutate.subprocess.run", return_value=MagicMock(returncode=2, stderr="  ")):
+        with pytest.raises(ConfigError, match="git exited with status 2"):
+            mutate_command(Config(["src"], ["tests"], [], [], [], {}, []), tmp_path, diff="HEAD")
+
+    with patch(
+        "max_lint.mutate.subprocess.run",
+        side_effect=[MagicMock(returncode=0, stdout=f"{tmp_path}\n"), MagicMock(returncode=0, stdout="")],
+    ):
+        assert mutate_command(Config(["src"], ["tests"], [], [], [], {}, []), tmp_path, diff="HEAD") == []
+
+    default_cmd = mutate_command(Config(["src"], ["tests"], [], [], [], {}, []), tmp_path)
+    assert "--gremlin-cache" in default_cmd
 
     with patch(
         "max_lint.mutate.subprocess.run",
